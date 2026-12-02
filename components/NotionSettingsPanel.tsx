@@ -1,0 +1,226 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { fetchWithSessionRetry } from "@/lib/fetchWithSessionRetry";
+
+interface NotionSettingsPanelProps {
+  isActive: boolean;
+  isOffline: boolean;
+  onClose: () => void;
+}
+
+export default function NotionSettingsPanel({
+  isActive,
+  isOffline,
+  onClose,
+}: NotionSettingsPanelProps) {
+  const [token, setToken] = useState<string>("");
+  const [databaseId, setDatabaseId] = useState<string>("");
+  const [prioritizeToday, setPrioritizeToday] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("notion_prioritize_today") === "true";
+    }
+    return false;
+  });
+  const [loading, setLoading] = useState<boolean>(true);
+  const [saving, setSaving] = useState<boolean>(false);
+  const [statusMsg, setStatusMsg] = useState<{
+    text: string;
+    type: "success" | "error";
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchWithSessionRetry("/api/notion/token")
+      .then(async (res) => {
+        if (!active) return;
+        if (res.ok) {
+          const data = await res.json();
+          setToken(data.token || "");
+          setDatabaseId(data.databaseId || "");
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to fetch notion token:", err);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handlePrioritizeChange = (checked: boolean) => {
+    setPrioritizeToday(checked);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("notion_prioritize_today", String(checked));
+    }
+  };
+
+  const handleSave = async () => {
+    if (isOffline) return;
+    setSaving(true);
+    setStatusMsg(null);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("notion_prioritize_today", String(prioritizeToday));
+    }
+
+    try {
+      const res = await fetchWithSessionRetry("/api/notion/token", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          token: token.trim(),
+          databaseId: databaseId.trim(),
+        }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        setStatusMsg({
+          text: "노션 연동 정보(토큰/DB ID)가 성공적으로 저장되었습니다!",
+          type: "success",
+        });
+        setTimeout(() => {
+          onClose();
+        }, 1200);
+      } else {
+        setStatusMsg({
+          text:
+            data.error ||
+            "저장에 실패했습니다. 환경 변수와 DB 설정을 확인해주세요.",
+          type: "error",
+        });
+      }
+    } catch {
+      setStatusMsg({ text: "네트워크 오류가 발생했습니다.", type: "error" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className={`flex-1 min-h-0 flex-col ${isActive ? "flex" : "hidden"}`}
+    >
+      <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 flex flex-col gap-3">
+        <p className="text-on-surface-variant text-xs sm:text-sm leading-relaxed font-body-sm">
+          노션 API의 <strong>프라이빗 통합 액세스 토큰</strong>과 일정을
+          동기화할 <strong>데이터베이스 ID</strong>를 함께 입력해 주세요.
+        </p>
+
+        <div className="flex flex-col gap-1.5 mt-1">
+          <label className="text-xs font-bold text-on-surface flex items-center justify-between">
+            <span>노션 액세스 토큰 (Access Token)</span>
+            {loading && (
+              <span className="text-[11px] text-primary flex items-center gap-1">
+                <span className="material-symbols-outlined text-[13px] animate-spin">
+                  refresh
+                </span>
+                조회 중...
+              </span>
+            )}
+          </label>
+          <input
+            type="text"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            placeholder="ntv_... 또는 secret_..."
+            disabled={loading || saving || isOffline}
+            className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant text-on-surface rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 font-mono transition-all disabled:opacity-50"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs font-bold text-on-surface">
+            <span>노션 데이터베이스 ID (Database ID)</span>
+          </label>
+          <input
+            type="text"
+            value={databaseId}
+            onChange={(e) => setDatabaseId(e.target.value)}
+            placeholder="32자리 고유 ID (예: a1b2c3... 또는 URL 내부 ID)"
+            disabled={loading || saving || isOffline}
+            className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant text-on-surface rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 font-mono transition-all disabled:opacity-50"
+          />
+        </div>
+
+        <div
+          className="flex items-center gap-3 mt-1 p-3.5 bg-surface-container-low border border-outline-variant rounded-xl cursor-pointer select-none hover:bg-surface-variant/50 transition-colors"
+          onClick={() => handlePrioritizeChange(!prioritizeToday)}
+        >
+          <div
+            className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors shrink-0 ${
+              prioritizeToday
+                ? "bg-primary text-on-primary"
+                : "border-2 border-outline bg-transparent"
+            }`}
+          >
+            {prioritizeToday && (
+              <span className="material-symbols-outlined text-[16px] font-bold">
+                check
+              </span>
+            )}
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs font-bold text-on-surface">
+              오늘 일정 조회 시 노션 우선
+            </span>
+            <span className="text-[11px] text-on-surface-variant leading-tight">
+              &apos;전체 조회&apos; 선택 시 캘린더의 오늘 날짜를 클릭하면 노션
+              체크리스트 화면이 기본으로 뜹니다.
+            </span>
+          </div>
+        </div>
+
+        {statusMsg && (
+          <div
+            className={`p-3 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-2 ${
+              statusMsg.type === "success"
+                ? "bg-[#c6f6d5] dark:bg-[#137333]/30 text-[#137333] dark:text-[#c6f6d5]"
+                : "bg-error-container/40 text-error"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]">
+              {statusMsg.type === "success" ? "check_circle" : "error"}
+            </span>
+            <span>{statusMsg.text}</span>
+          </div>
+        )}
+      </div>
+
+      <div className="shrink-0 px-5 py-3.5 border-t border-outline-variant bg-surface flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={saving}
+          className="flex-1 h-11 bg-surface-variant text-on-surface-variant rounded-xl font-bold text-sm hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-50"
+        >
+          취소
+        </button>
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={loading || saving || isOffline}
+          className="flex-1 h-11 bg-primary text-on-primary rounded-xl font-bold text-sm hover:opacity-90 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
+        >
+          {saving ? (
+            <>
+              <span className="material-symbols-outlined animate-spin text-[18px]">
+                refresh
+              </span>
+              저장 중...
+            </>
+          ) : (
+            "저장"
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}

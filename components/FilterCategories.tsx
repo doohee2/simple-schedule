@@ -1,88 +1,75 @@
 "use client";
 
+import {
+  ALL_CATEGORY_ID,
+  CustomCategory,
+  getCategoryColorStyle,
+} from "@/types/category";
+
 interface FilterCategoriesProps {
   selected: string;
-  onSelect: (category: string) => void;
+  onSelect: (categoryId: string) => void;
   onRefetch?: () => void;
+  categories: CustomCategory[];
 }
 
-const otherCategories = ["점심", "저녁", "휴가", "메모", "관심"];
+const ALL_SELECTED_CLASS =
+  "bg-pastel-all text-pastel-all-on border border-transparent shadow-[0_4px_20px_rgba(0,0,0,0.04)]";
+const UNSELECTED_CLASS =
+  "bg-transparent text-on-surface border border-outline-variant hover:bg-surface-variant";
 
-const categoryStyles: Record<string, { icon: string; selectedClass: string; unselectedClass: string }> = {
-  "전체 조회": {
-    icon: "search",
-    selectedClass: "bg-pastel-all text-pastel-all-on border border-transparent shadow-[0_4px_20px_rgba(0,0,0,0.04)]",
-    unselectedClass: "bg-transparent text-on-surface border border-outline-variant hover:bg-surface-variant"
-  },
-  "점심": {
-    icon: "restaurant",
-    selectedClass: "bg-pastel-lunch text-pastel-lunch-on border border-transparent shadow-[0_4px_20px_rgba(0,0,0,0.04)]",
-    unselectedClass: "bg-transparent text-on-surface border border-outline-variant hover:bg-surface-variant"
-  },
-  "저녁": {
-    icon: "sports_bar",
-    selectedClass: "bg-pastel-dinner text-pastel-dinner-on border border-transparent shadow-[0_4px_20px_rgba(0,0,0,0.04)]",
-    unselectedClass: "bg-transparent text-on-surface border border-outline-variant hover:bg-surface-variant"
-  },
-  "휴가": {
-    icon: "flight_takeoff",
-    selectedClass: "bg-pastel-vacation text-pastel-vacation-on border border-transparent shadow-[0_4px_20px_rgba(0,0,0,0.04)]",
-    unselectedClass: "bg-transparent text-on-surface border border-outline-variant hover:bg-surface-variant"
-  },
-  "메모": {
-    icon: "edit_note",
-    selectedClass: "bg-pastel-memo text-pastel-memo-on border border-transparent shadow-[0_4px_20px_rgba(0,0,0,0.04)]",
-    unselectedClass: "bg-transparent text-on-surface border border-outline-variant hover:bg-surface-variant"
-  },
-  "관심": {
-    icon: "star",
-    selectedClass: "bg-pastel-other text-pastel-other-on border border-transparent shadow-[0_4px_20px_rgba(0,0,0,0.04)]",
-    unselectedClass: "bg-transparent text-on-surface border border-outline-variant hover:bg-surface-variant"
-  }
-};
-
-export default function FilterCategories({ selected, onSelect, onRefetch }: FilterCategoriesProps) {
-  const isAllSelected = selected === "전체 조회";
-  const allStyle = categoryStyles["전체 조회"];
+export default function FilterCategories({
+  selected,
+  onSelect,
+  onRefetch,
+  categories,
+}: FilterCategoriesProps) {
+  const isAllSelected = selected === ALL_CATEGORY_ID;
 
   return (
     <section className="overflow-x-auto hide-scrollbar flex-shrink-0">
       <div className="flex items-center">
-        {/* 전체 조회 버튼 - 점선 윤곽선 적용 및 mr-lg로 간격 분리 */}
+        {/* 전체 조회 버튼 - 고정 시스템 필터 */}
         <button
-          key="전체 조회"
+          key={ALL_CATEGORY_ID}
           title="전체"
           onClick={() => {
             if (isAllSelected && onRefetch) {
               onRefetch();
             } else {
-              onSelect("전체 조회");
+              onSelect(ALL_CATEGORY_ID);
             }
           }}
           className={`h-[42px] shrink-0 font-label-caps text-label-caps whitespace-nowrap transition-all active:scale-95 mr-1.5 rounded-md flex items-center justify-center ${
-            isAllSelected ? `px-4 ${allStyle.selectedClass} font-bold gap-2` : `w-[48px] ${allStyle.unselectedClass}`
+            isAllSelected
+              ? `px-4 ${ALL_SELECTED_CLASS} font-bold gap-2`
+              : `w-[48px] ${UNSELECTED_CLASS}`
           }`}
         >
-          <span className="material-symbols-outlined text-[20px]">{allStyle.icon}</span>
+          <span className="material-symbols-outlined text-[20px]">search</span>
           {isAllSelected && <span>전체</span>}
         </button>
 
-        {/* 나머지 카테고리 버튼들 */}
+        {/* 동적 커스텀 카테고리 버튼들 */}
         <div className="flex space-x-1">
-          {otherCategories.map((category) => {
-            const isSelected = selected === category;
-            const style = categoryStyles[category] || categoryStyles["기타"];
+          {categories.map((category) => {
+            const isSelected = selected === category.id;
+            const style = getCategoryColorStyle(category.color);
             return (
               <button
-                key={category}
-                onClick={() => onSelect(category)}
+                key={category.id}
+                onClick={() => onSelect(category.id)}
                 className={`h-[42px] shrink-0 font-label-caps text-label-caps whitespace-nowrap transition-all active:scale-95 rounded-md flex items-center justify-center ${
-                  isSelected ? `px-4 ${style.selectedClass} font-bold gap-2` : `w-[48px] ${style.unselectedClass}`
+                  isSelected
+                    ? `px-4 ${style.chipSelected} font-bold gap-2`
+                    : `w-[48px] ${UNSELECTED_CLASS}`
                 }`}
-                title={category}
+                title={category.label}
               >
-                <span className="material-symbols-outlined text-[20px]">{style.icon}</span>
-                {isSelected && <span>{category}</span>}
+                <span className="material-symbols-outlined text-[20px]">
+                  {category.icon}
+                </span>
+                {isSelected && <span>{category.label}</span>}
               </button>
             );
           })}

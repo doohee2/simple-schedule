@@ -10,10 +10,13 @@ import BottomSheet from "./BottomSheet";
 import CalendarSelectorSheet from "./CalendarSelectorSheet";
 import { APP_VERSION } from "@/config";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import { useCategories } from "@/hooks/useCategories";
+import { ALL_CATEGORY_ID } from "@/types/category";
 
 export default function CalendarContainer() {
   const isOnline = useNetworkStatus();
-  const [selectedCategory, setSelectedCategory] = useState("전체 조회");
+  const { visibleCategories, visibleKeywordCategories } = useCategories();
+  const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORY_ID);
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
@@ -62,6 +65,22 @@ export default function CalendarContainer() {
   const startStr = format(startOfMonth(currentDate), "yyyy-MM-dd");
   const endStr = format(endOfMonth(addMonths(currentDate, 1)), "yyyy-MM-dd");
   const { data: habitSummary } = useNotionHabitSummary(startStr, endStr);
+
+  const effectiveSelectedCategory =
+    selectedCategory === ALL_CATEGORY_ID ||
+    visibleCategories.some((c) => c.id === selectedCategory)
+      ? selectedCategory
+      : ALL_CATEGORY_ID;
+
+  useEffect(() => {
+    if (
+      selectedCategory !== ALL_CATEGORY_ID &&
+      !visibleCategories.some((c) => c.id === selectedCategory)
+    ) {
+      const timer = setTimeout(() => setSelectedCategory(ALL_CATEGORY_ID), 0);
+      return () => clearTimeout(timer);
+    }
+  }, [selectedCategory, visibleCategories]);
 
   useEffect(() => {
     const handleOpenCalendarSelector = () => setIsCalendarSelectorOpen(true);
@@ -130,10 +149,11 @@ export default function CalendarContainer() {
         >
           <div className="px-margin-mobile pt-2 pb-1 border-b border-outline-variant/50">
             <FilterCategories 
-              selected={selectedCategory} 
+              selected={effectiveSelectedCategory} 
+              categories={visibleCategories}
               onSelect={(cat) => {
                 setSelectedCategory(cat);
-                if (cat === "전체 조회") {
+                if (cat === ALL_CATEGORY_ID) {
                   setSelectedDate(new Date());
                   setIsMobileSheetOpen(false);
                 }
@@ -156,7 +176,9 @@ export default function CalendarContainer() {
             onNextMonth={handleNextMonth}
             events={events || []}
             isLoading={isLoading || isFetching}
-            selectedCategory={selectedCategory}
+            selectedCategory={effectiveSelectedCategory}
+            categories={visibleCategories}
+            keywordCategories={visibleKeywordCategories}
             habitSummary={habitSummary}
             isOffline={!isOnline}
             starredCalendarId={starredCalendarId}
@@ -181,7 +203,9 @@ export default function CalendarContainer() {
           isOpen={isMobileSheetOpen} 
           onClose={() => setIsMobileSheetOpen(false)} 
           events={events || []}
-          selectedCategory={selectedCategory}
+          selectedCategory={effectiveSelectedCategory}
+          categories={visibleCategories}
+          keywordCategories={visibleKeywordCategories}
           calendars={calendars || []}
           isOffline={!isOnline}
         />

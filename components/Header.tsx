@@ -4,7 +4,7 @@ import { signIn, signOut, useSession } from "next-auth/react";
 import { useTheme } from "next-themes";
 import { useEffect, useState, useRef } from "react";
 import { HELP_MESSAGE, APP_VERSION } from "@/config";
-import NotionTokenModal from "./NotionTokenModal";
+import SettingsModal from "./SettingsModal";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { resetFatalSessionError } from "@/lib/fetchWithSessionRetry";
 
@@ -13,7 +13,7 @@ export default function Header() {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
-  const [isNotionModalOpen, setIsNotionModalOpen] = useState(false);
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [isSessionExpiredOpen, setIsSessionExpiredOpen] = useState(false);
   const [imgError, setImgError] = useState(false);
   const [fontSize, setFontSize] = useState<"sm" | "md" | "lg">("md");
@@ -134,14 +134,11 @@ export default function Header() {
               <span className="material-symbols-outlined text-[20px]">calendar_month</span>
             </button>
             <button 
-              onClick={() => setIsNotionModalOpen(true)}
+              onClick={() => setIsSettingsModalOpen(true)}
               className="hover:opacity-80 transition-opacity active:scale-95 flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 text-primary bg-transparent rounded-full"
-              title="노션 연동 설정"
+              title="설정"
             >
-              <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] sm:w-[20px] sm:h-[20px] fill-current" xmlns="http://www.w3.org/2000/svg">
-                <path d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V5.354c0-.606-.233-.933-.888-.887L5.86 5.308c-.467.046-.608.28-.608.98z" />
-                <path d="M14.643 8.337v7.697c0 .42-.14.7-.514.7L12.5 16.828c-.28.046-.373-.093-.373-.373v-5.692L8.719 17.06c-.187.234-.327.327-.607.327l-1.354-.093c-.234-.047-.327-.234-.327-.514V8.943c0-.373.14-.606.514-.606l1.354-.093c.28-.047.373.093.373.373v5.692l3.361-6.158c.234-.373.467-.467.747-.514l1.354-.093c.327 0 .5.14.5.793z" />
-              </svg>
+              <span className="material-symbols-outlined text-[20px]">settings</span>
             </button>
             <button 
               onClick={() => handleManualSignOut()} 
@@ -286,10 +283,11 @@ export default function Header() {
         </>
       )}
 
-      {/* Notion Token Management Modal */}
-      <NotionTokenModal 
-        isOpen={isNotionModalOpen} 
-        onClose={() => setIsNotionModalOpen(false)} 
+      {/* Unified Settings Modal */}
+      <SettingsModal 
+        isOpen={isSettingsModalOpen} 
+        onClose={() => setIsSettingsModalOpen(false)} 
+        isOffline={!isOnline}
       />
 
       {/* Session Expired In-App Modal */}

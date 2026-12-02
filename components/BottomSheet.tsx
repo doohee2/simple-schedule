@@ -6,7 +6,19 @@ import { ko } from "date-fns/locale";
 // @ts-ignore
 import { Lunar } from "lunar-javascript";
 import { useAddCalendarEvent, useUpdateCalendarEvent, useDeleteCalendarEvent, CalendarEvent, CalendarListEntry } from "@/hooks/useCalendar";
+import {
+  ALL_CATEGORY_ID,
+  CustomCategory,
+  DEFAULT_CATEGORIES,
+  findMatchingCategory,
+  getCategoryPrimaryPrefix,
+  matchesCategoryKeywords,
+} from "@/types/category";
 import NotionHabitChecklist from "./NotionHabitChecklist";
+
+const DEFAULT_KEYWORD_CATEGORIES = DEFAULT_CATEGORIES.filter(
+  (c) => c.kind === "keyword"
+);
 
 interface BottomSheetProps {
   selectedDate: Date | null;
@@ -14,11 +26,23 @@ interface BottomSheetProps {
   onClose: () => void;
   events?: CalendarEvent[];
   selectedCategory?: string;
+  categories?: CustomCategory[];
+  keywordCategories?: CustomCategory[];
   calendars?: CalendarListEntry[];
   isOffline?: boolean;
 }
 
-export default function BottomSheet({ selectedDate, isOpen, onClose, events = [], selectedCategory = "", calendars = [], isOffline = false }: BottomSheetProps) {
+export default function BottomSheet({
+  selectedDate,
+  isOpen,
+  onClose,
+  events = [],
+  selectedCategory = ALL_CATEGORY_ID,
+  categories = DEFAULT_CATEGORIES,
+  keywordCategories = DEFAULT_KEYWORD_CATEGORIES,
+  calendars = [],
+  isOffline = false,
+}: BottomSheetProps) {
   const [mode, setMode] = useState<"view" | "add" | "edit" | "habit">("add");
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [summary, setSummary] = useState("");
@@ -156,21 +180,35 @@ export default function BottomSheet({ selectedDate, isOpen, onClose, events = []
         return false;
       };
 
+      const activeCat = categories.find((c) => c.id === selectedCategory) || null;
       let initialMode: "view" | "add" | "edit" | "habit" = "add";
 
-      if (selectedCategory === "전체 조회" || selectedCategory === "관심") {
+      if (
+        selectedCategory === ALL_CATEGORY_ID ||
+        !activeCat ||
+        activeCat.kind === "starred"
+      ) {
         initialMode = "view";
-        if (selectedCategory === "전체 조회" && selectedDate && isSameDay(selectedDate, new Date())) {
-          if (typeof window !== "undefined" && localStorage.getItem("notion_prioritize_today") === "true") {
+        if (
+          selectedCategory === ALL_CATEGORY_ID &&
+          selectedDate &&
+          isSameDay(selectedDate, new Date())
+        ) {
+          if (
+            typeof window !== "undefined" &&
+            localStorage.getItem("notion_prioritize_today") === "true"
+          ) {
             initialMode = "habit";
           }
         }
-      } else if (selectedCategory) {
-        const dayEvents = events.filter(e => isEventOnDayLocal(e, selectedDate));
-        const hasMatchingEvent = dayEvents.some(e => {
+      } else {
+        const dayEvents = events.filter((e) =>
+          isEventOnDayLocal(e, selectedDate)
+        );
+        const hasMatchingEvent = dayEvents.some((e) => {
           if (e.isHoliday) return false;
-          const searchStr = (e.summary + " " + (e.description || "")).toLowerCase();
-          return searchStr.includes(selectedCategory.toLowerCase());
+          const searchStr = (e.summary || "") + " " + (e.description || "");
+          return matchesCategoryKeywords(searchStr, activeCat);
         });
         if (hasMatchingEvent) {
           initialMode = "view";
@@ -183,8 +221,8 @@ export default function BottomSheet({ selectedDate, isOpen, onClose, events = []
 
       setMode(initialMode);
 
-      if (initialMode === "add" && ["점심", "저녁", "휴가", "메모"].includes(selectedCategory)) {
-        setSummary(selectedCategory + " ");
+      if (initialMode === "add" && activeCat?.kind === "keyword") {
+        setSummary(getCategoryPrimaryPrefix(activeCat) + " ");
       } else {
         setSummary("");
       }
@@ -354,13 +392,11 @@ export default function BottomSheet({ selectedDate, isOpen, onClose, events = []
   // Compute events for the selected date
   const dayEvents = events.filter(e => isEventOnDay(e, selectedDate));
 
-  // Sort events: all-day events first (by category priority: 점심 -> 저녁 -> 휴가 -> 기타, then 가나다순), then timed events (chronological, then 가나다순)
+  // Sort events: all-day events first (by custom category order, then 가나다순), then timed events (chronological, then 가나다순)
   const getEventPriority = (e: CalendarEvent) => {
-    const textToSearch = ((e.summary || "") + " " + (e.description || "")).toLowerCase();
-    if (textToSearch.includes("점심")) return 1;
-    if (textToSearch.includes("저녁")) return 2;
-    if (textToSearch.includes("휴가")) return 3;
-    return 4; // 기타
+    const textToSearch = (e.summary || "") + " " + (e.description || "");
+    const matched = findMatchingCategory(textToSearch, keywordCategories);
+    return matched ? matched.order : Number.MAX_SAFE_INTEGER;
   };
 
   const sortedEvents = [...dayEvents].sort((a, b) => {
@@ -615,10 +651,16 @@ export default function BottomSheet({ selectedDate, isOpen, onClose, events = []
                     onChange={(e) => {
                       const prefix = e.target.value;
                       if (!prefix) return;
-                      const prefixes = ["점심", "저녁", "휴가", "메모"];
+                      const knownPrefixes = new Set<string>();
+                      for (const cat of keywordCategories) {
+                        knownPrefixes.add(cat.label.trim().toLowerCase());
+                        for (const kw of cat.keywords) {
+                          knownPrefixes.add(kw.trim().toLowerCase());
+                        }
+                      }
                       let newSummary = summary.trim();
-                      const firstWord = newSummary.split(" ")[0];
-                      if (prefixes.includes(firstWord)) {
+                      const firstWord = newSummary.split(" ")[0] || "";
+                      if (knownPrefixes.has(firstWord.toLowerCase())) {
                         newSummary = newSummary.substring(firstWord.length).trim();
                       }
                       setSummary(newSummary ? `${prefix} ${newSummary}` : `${prefix} `);
@@ -626,10 +668,11 @@ export default function BottomSheet({ selectedDate, isOpen, onClose, events = []
                     }}
                   >
                     <option value="">...</option>
-                    <option value="점심">점심</option>
-                    <option value="저녁">저녁</option>
-                    <option value="휴가">휴가</option>
-                    <option value="메모">메모</option>
+                    {keywordCategories.map((cat) => (
+                      <option key={cat.id} value={getCategoryPrimaryPrefix(cat)}>
+                        {cat.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

@@ -15,6 +15,14 @@ import {
 } from "date-fns";
 import { ko } from "date-fns/locale";
 import { CalendarEvent, HabitSummaryMap } from "@/hooks/useCalendar";
+import {
+  ALL_CATEGORY_ID,
+  CustomCategory,
+  escapeRegExp,
+  findMatchingCategory,
+  getCategoryColorStyle,
+  matchesCategoryKeywords,
+} from "@/types/category";
 import QuotesModal from "./QuotesModal";
 
 interface MonthCalendarProps {
@@ -26,6 +34,8 @@ interface MonthCalendarProps {
   events: CalendarEvent[];
   isLoading: boolean;
   selectedCategory: string;
+  categories: CustomCategory[];
+  keywordCategories: CustomCategory[];
   habitSummary?: HabitSummaryMap;
   isOffline?: boolean;
   starredCalendarId?: string | null;
@@ -93,32 +103,6 @@ function HabitProgressIcon({ checked, total, borderStyle = "solid" }: { checked:
   );
 }
 
-const getCategoryStyle = (color: string) => {
-  switch (color) {
-    case "pastel-lunch":
-      return {
-        block: "bg-pastel-lunch text-pastel-lunch-on",
-        dot: "bg-pastel-lunch-on"
-      };
-    case "pastel-dinner":
-      return {
-        block: "bg-pastel-dinner text-pastel-dinner-on",
-        dot: "bg-pastel-dinner-on"
-      };
-    case "pastel-vacation":
-      return {
-        block: "bg-pastel-vacation text-pastel-vacation-on",
-        dot: "bg-pastel-vacation-on"
-      };
-    case "pastel-other":
-    default:
-      return {
-        block: "bg-pastel-other text-pastel-other-on",
-        dot: "bg-pastel-other-on"
-      };
-  }
-};
-
 export default function MonthCalendar({
   currentDate,
   selectedDate,
@@ -128,6 +112,8 @@ export default function MonthCalendar({
   events,
   isLoading,
   selectedCategory,
+  categories,
+  keywordCategories,
   habitSummary,
   isOffline = false,
   starredCalendarId,
@@ -186,19 +172,39 @@ export default function MonthCalendar({
   // Extract holidays separately
   const holidays = events.filter(e => e.isHoliday);
 
+  const activeCategory = categories.find(c => c.id === selectedCategory) || null;
+
   // Filter regular events based on selected category
   const filteredEvents = events.filter((event) => {
     if (event.isHoliday) return false;
-    if (selectedCategory === "전체 조회") return true;
+    if (selectedCategory === ALL_CATEGORY_ID || !activeCategory) return true;
 
-    const textToSearch = (event.summary + " " + (event.description || "")).toLowerCase();
-
-    if (selectedCategory === "관심") {
+    if (activeCategory.kind === "starred") {
       return event.calendarId === starredCalendarId;
     }
 
-    return textToSearch.includes(selectedCategory.toLowerCase());
+    const textToSearch = (event.summary || "") + " " + (event.description || "");
+    return matchesCategoryKeywords(textToSearch, activeCategory);
   });
+
+  // Pre-compute keyword badge lookup and inline regex (longest keywords first)
+  const keywordBadgeMap = new Map<string, string>();
+  for (const cat of keywordCategories) {
+    const badgeClass = getCategoryColorStyle(cat.color).inlineBadge;
+    for (const kw of cat.keywords) {
+      const lower = kw.trim().toLowerCase();
+      if (lower && !keywordBadgeMap.has(lower)) {
+        keywordBadgeMap.set(lower, badgeClass);
+      }
+    }
+  }
+  const sortedInlineKeywords = Array.from(keywordBadgeMap.keys()).sort(
+    (a, b) => b.length - a.length
+  );
+  const inlineKeywordRegex =
+    sortedInlineKeywords.length > 0
+      ? new RegExp(`(${sortedInlineKeywords.map(escapeRegExp).join("|")})`, "gi")
+      : null;
 
   return (
     <section className="flex-1 flex flex-col min-h-0">
@@ -296,30 +302,35 @@ export default function MonthCalendar({
                   const dayEvents = filteredEvents.filter(e => isEventOnDay(e, day));
 
                   // 카테고리 분류 및 제목 추출
-                  const displayItems: Array<{ id: string; text: string; isOther: boolean; firstColor: string; event?: typeof dayEvents[number] }> = [];
+                  const displayItems: Array<{ id: string; text: string; isOther: boolean; firstColor: string; priority: number; event?: typeof dayEvents[number] }> = [];
 
                   const otherEvents: typeof dayEvents = [];
 
                   dayEvents.forEach(e => {
                     const text = e.summary || "";
-                    const searchStr = (text + " " + (e.description || "")).toLowerCase();
+                    const searchStr = text + " " + (e.description || "");
+                    const matchedCategory = findMatchingCategory(searchStr, keywordCategories);
 
-                    let firstColor = "pastel-other";
-                    let hasKeyword = false;
-
-                    if (searchStr.includes("점심")) { hasKeyword = true; firstColor = "pastel-lunch"; }
-                    else if (searchStr.includes("저녁")) { hasKeyword = true; firstColor = "pastel-dinner"; }
-                    else if (searchStr.includes("휴가")) { hasKeyword = true; firstColor = "pastel-vacation"; }
-                    else if (searchStr.includes("메모")) { hasKeyword = true; firstColor = "pastel-memo"; }
-
-                    if (selectedCategory === "관심") {
-                      displayItems.push({ id: e.id, text, isOther: false, firstColor: "transparent", event: e });
+                    if (activeCategory?.kind === "starred") {
+                      displayItems.push({
+                        id: e.id,
+                        text,
+                        isOther: false,
+                        firstColor: "transparent",
+                        priority: 999,
+                        event: e,
+                      });
+                    } else if (matchedCategory) {
+                      displayItems.push({
+                        id: e.id,
+                        text,
+                        isOther: false,
+                        firstColor: matchedCategory.color,
+                        priority: matchedCategory.order,
+                        event: e,
+                      });
                     } else {
-                      if (hasKeyword) {
-                        displayItems.push({ id: e.id, text, isOther: false, firstColor, event: e });
-                      } else {
-                        otherEvents.push(e);
-                      }
+                      otherEvents.push(e);
                     }
                   });
 
@@ -335,15 +346,7 @@ export default function MonthCalendar({
                     if (!isAllDayA && isAllDayB) return 1;
 
                     if (isAllDayA && isAllDayB) {
-                      const getPriority = (color: string) => {
-                        if (color === "pastel-lunch") return 1;
-                        if (color === "pastel-dinner") return 2;
-                        if (color === "pastel-vacation") return 3;
-                        return 4;
-                      };
-                      const prioA = getPriority(a.firstColor);
-                      const prioB = getPriority(b.firstColor);
-                      if (prioA !== prioB) return prioA - prioB;
+                      if (a.priority !== b.priority) return a.priority - b.priority;
                       return a.text.localeCompare(b.text, "ko");
                     }
 
@@ -356,7 +359,7 @@ export default function MonthCalendar({
 
                   if (otherEvents.length > 0) {
                     const stars = ".".repeat(otherEvents.length);
-                    displayItems.push({ id: "other-group", text: stars, isOther: true, firstColor: "transparent" });
+                    displayItems.push({ id: "other-group", text: stars, isOther: true, firstColor: "transparent", priority: 9999 });
                   }
 
                   const displayLimit = displayItems[displayItems.length - 1]?.isOther ? maxEventsCount + 1 : maxEventsCount;
@@ -391,11 +394,9 @@ export default function MonthCalendar({
                   let cellBgClass = isTodayDay ? "bg-primary-container/10" : "bg-surface-container-lowest hover:bg-surface-container-low transition-colors";
                   let isCategoryHighlighted = false;
 
-                  if (dayEvents.length > 0) {
-                    if (selectedCategory === "점심") { cellBgClass = "bg-pastel-lunch hover:brightness-95 transition-all"; isCategoryHighlighted = true; }
-                    else if (selectedCategory === "저녁") { cellBgClass = "bg-pastel-dinner hover:brightness-95 transition-all"; isCategoryHighlighted = true; }
-                    else if (selectedCategory === "휴가") { cellBgClass = "bg-pastel-vacation hover:brightness-95 transition-all"; isCategoryHighlighted = true; }
-                    else if (selectedCategory === "메모") { cellBgClass = "bg-pastel-memo hover:brightness-95 transition-all"; isCategoryHighlighted = true; }
+                  if (dayEvents.length > 0 && activeCategory?.kind === "keyword") {
+                    cellBgClass = getCategoryColorStyle(activeCategory.color).cellBg;
+                    isCategoryHighlighted = true;
                   }
 
                   const todayBorderR = thickRight ? 'border-r-2' : (!isRightEdge ? 'border-r' : '');
@@ -455,18 +456,23 @@ export default function MonthCalendar({
                                 {item.text}
                               </span>
                             );
-                          } else {
-                            const keywords = ["점심", "저녁", "휴가", "메모"];
-                            const regex = new RegExp(`(${keywords.join("|")})`, "g");
-                            const parts = item.text.split(regex);
-
+                          } else if (inlineKeywordRegex) {
+                            const parts = item.text.split(inlineKeywordRegex);
                             content = parts.map((part, index) => {
-                              if (part === "점심") return <span key={index} className="bg-pastel-lunch text-pastel-lunch-on px-0.5 rounded-sm">{part}</span>;
-                              if (part === "저녁") return <span key={index} className="bg-pastel-dinner text-pastel-dinner-on px-0.5 rounded-sm">{part}</span>;
-                              if (part === "휴가") return <span key={index} className="bg-pastel-vacation text-pastel-vacation-on px-0.5 rounded-sm">{part}</span>;
-                              if (part === "메모") return <span key={index} className="bg-pastel-memo text-pastel-memo-on px-0.5 rounded-sm">{part}</span>;
+                              const badgeClass = part
+                                ? keywordBadgeMap.get(part.toLowerCase())
+                                : undefined;
+                              if (badgeClass) {
+                                return (
+                                  <span key={index} className={`${badgeClass} px-0.5 rounded-sm`}>
+                                    {part}
+                                  </span>
+                                );
+                              }
                               return <span key={index}>{part}</span>;
                             });
+                          } else {
+                            content = <span>{item.text}</span>;
                           }
 
                           return (
@@ -478,7 +484,7 @@ export default function MonthCalendar({
                         {displayItems.length > displayLimit && (
                           <div className="flex space-x-1 pl-1 mt-0.5 shrink-0">
                             {displayItems.slice(displayLimit, displayLimit + 3).map((item, i) => {
-                              const style = getCategoryStyle(item.firstColor);
+                              const style = getCategoryColorStyle(item.firstColor);
                               return (
                                 <div key={i} className={`w-1.5 h-1.5 ${style.dot} rounded-full`} />
                               );
