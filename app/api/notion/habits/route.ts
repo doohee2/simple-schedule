@@ -106,7 +106,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         found: false,
         configured: false,
-        message: "노션 액세스 토큰 또는 데이터베이스 ID가 설정되지 않았습니다. 상단 헤더의 노션 아이콘을 눌러 설정을 진행해 주세요.",
+        message: "노션 액세스 토큰 또는 데이터베이스 ID가 설정되지 않았습니다. 상단 헤더의 설정(⚙️) 아이콘을 눌러 설정을 진행해 주세요.",
       });
     }
 
@@ -132,7 +132,7 @@ export async function GET(req: NextRequest) {
       if (dbRes.status === 404) {
         reasonMsg = `[상태: 404 Not Found] 노션 API가 해당 데이터베이스에 접근할 수 없습니다. \n👉 해결 방법: 1) 노션의 대상 데이터베이스 페이지 열기 → 우측 상단 '•••' (더보기) 메뉴 → '연결(Add connections)'에서 발급받으신 '노션 통합(Bot)'을 검색해 추가(권한 공유)해 주세요. \n2) 입력하신 데이터베이스 ID(${databaseId})가 올바른지 확인해 주세요.`;
       } else if (dbRes.status === 401) {
-        reasonMsg = `[상태: 401 Unauthorized] 노션 액세스 토큰 인증에 실패했습니다. 상단 헤더의 노션 설정에서 시크릿 토큰(secret_... 또는 ntn_...)을 다시 확인해 주세요.`;
+        reasonMsg = `[상태: 401 Unauthorized] 노션 액세스 토큰 인증에 실패했습니다. 상단 헤더의 설정(⚙️) 메뉴에서 시크릿 토큰(secret_... 또는 ntn_...)을 다시 확인해 주세요.`;
       }
 
       return NextResponse.json({

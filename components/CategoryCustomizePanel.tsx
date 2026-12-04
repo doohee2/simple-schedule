@@ -36,7 +36,7 @@ function createEmptyForm(): FormState {
     label: "",
     keywords: [],
     keywordInput: "",
-    icon: CATEGORY_PRESET_ICONS[4], // local_cafe
+    icon: "local_cafe",
     color: "pastel-lavender",
     error: null,
   };
@@ -415,7 +415,7 @@ export default function CategoryCustomizePanel({
           {/* 아이콘 선택 */}
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-bold text-on-surface">아이콘</label>
-            <div className="grid grid-cols-8 gap-1.5">
+            <div className="grid grid-cols-6 gap-1.5">
               {CATEGORY_PRESET_ICONS.map((iconName) => {
                 const selected = form.icon === iconName;
                 return (

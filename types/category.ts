@@ -14,22 +14,34 @@ export const CATEGORY_COLOR_KEYS = [
 export type CategoryColorKey = (typeof CATEGORY_COLOR_KEYS)[number];
 
 export const CATEGORY_PRESET_ICONS = [
+  // 식사/카페 (6)
   "restaurant",
   "sports_bar",
-  "flight_takeoff",
-  "edit_note",
   "local_cafe",
-  "fitness_center",
+  "lunch_dining",
+  "ramen_dining",
+  "cake",
+  // 업무/학습 (6)
   "work",
   "school",
-  "favorite",
+  "edit_note",
+  "groups",
+  "menu_book",
+  "computer",
+  // 운동/건강 (4)
+  "fitness_center",
+  "directions_run",
   "medical_services",
-  "shopping_bag",
+  "favorite",
+  // 여행/이동/여가 (8)
+  "flight_takeoff",
   "directions_car",
+  "train",
+  "shopping_bag",
   "home",
   "event",
   "payments",
-  "groups",
+  "pets",
 ] as const;
 
 export const ALLOWED_CATEGORY_ICONS = [...CATEGORY_PRESET_ICONS, "star"] as const;

@@ -92,13 +92,19 @@
 
 ### 3.3 Supabase Database 스키마 구조
 
-사용자의 노션 자격증명은 구글 이메일을 고유 식별자로 하여 Supabase의 `user_notion_tokens` 테이블에 보관됩니다:
+사용자의 노션 자격증명과 커스텀 카테고리 설정은 구글 이메일을 고유 식별자로 하여 Supabase에 각각 분리 보관됩니다:
 
 ```sql
 create table public.user_notion_tokens (
   user_email text primary key,
   access_token text not null,
   database_id text not null,
+  updated_at timestamp with time zone default timezone('utc'::text, now())
+);
+
+create table if not exists public.user_schedule_category (
+  user_email text primary key,
+  custom_categories jsonb not null default '[]'::jsonb,
   updated_at timestamp with time zone default timezone('utc'::text, now())
 );
 ```
@@ -134,8 +140,10 @@ simple-schedule/
 │   │   ├── calendar/[eventId]/route.ts # 특정 일정 수정(PATCH) 및 삭제(DELETE)
 │   │   ├── calendars/route.ts          # 구글 캘린더 목록 조회 (기본/공유 캘린더)
 │   │   ├── notion/token/route.ts       # Supabase 연동 노션 토큰/DB_ID 조회 및 저장
-│   │   ├── notion/habits/route.ts      # 노션 체크리스트 조회(GET) 및 실시간 수정(PATCH)
+│   │   ├── notion/database/route.ts    # 노션 DB 속성(날짜/상태/메모/체크리스트) 조회(GET) 및 추가·이름변경(PATCH)
+│   │   ├── notion/habits/route.ts      # 노션 체크리스트 조회(GET) 및 실시간 수정(POST)
 │   │   ├── notion/habits/summary/route.ts # 2달치 습관 일괄 배치 쿼리 및 진행률 요약
+│   │   ├── settings/categories/route.ts # Supabase 연동 사용자 커스텀 카테고리 조회(GET) 및 저장(PUT)
 │   │   ├── quotes/route.ts             # ZenQuotes 명언 호출 백엔드 라우트
 │   │   ├── translate/route.ts          # Gemini AI 번역 및 무료 구글 번역 폴백 라우트
 │   │   └── idioms/route.ts             # CSV 기반 한자 사자성어 무작위 파싱 라우트
@@ -146,18 +154,21 @@ simple-schedule/
 │   └── sw.ts                           # Serwist 서비스 워커 런타임 캐싱 설정 (4가지 캐시 전략)
 │
 ├── components/
-│   ├── Header.tsx                      # 상단 네비게이션, 앱정보 모달, 테마/노션/캘린더 트리거, 로그아웃
+│   ├── Header.tsx                      # 상단 네비게이션, 앱정보 모달, 테마/설정/캘린더 트리거, 로그아웃
 │   ├── CalendarContainer.tsx           # 캘린더 전역 상태 허브 (날짜, 카테고리, 패널 높이 조절)
 │   ├── MonthCalendar.tsx               # 2달 연속 무한 스크롤 CSS 그리드 달력 및 노션 4단계 아이콘
-│   ├── FilterCategories.tsx            # 카테고리 필터 칩 버튼 (전체, 점심, 저녁, 휴가 등)
+│   ├── FilterCategories.tsx            # 동적 커스텀 카테고리 필터 칩 버튼 (전체 고정 + 커스텀 항목)
 │   ├── BottomSheet.tsx                 # 모바일 바텀시트 / 데스크톱 우측 패널 전환 반응형 인터페이스
 │   ├── CalendarSelectorSheet.tsx       # 다중 구글 캘린더 선택 및 즐겨찾기 바텀 시트
-│   ├── NotionTokenModal.tsx            # 노션 API 토큰/DB_ID 등록 모달 및 '노션 우선' 설정
-│   ├── NotionHabitChecklist.tsx         # 노션 체크리스트 실시간 편집기 (AutoResizeTextarea 포함)
+│   ├── SettingsModal.tsx               # 헤더 통합 설정 모달 ('카테고리 필터' | '노션 설정' 탭 전환)
+│   ├── CategoryCustomizePanel.tsx      # 커스텀 카테고리 순서·노출·키워드·아이콘(24종)·컬러(8종) 편집 패널
+│   ├── NotionSettingsPanel.tsx         # 노션 토큰/DB_ID 설정 및 DB 속성(상태/메모/체크리스트) 관리 패널
+│   ├── NotionHabitChecklist.tsx        # 노션 체크리스트 실시간 편집기 (AutoResizeTextarea 포함)
 │   └── QuotesModal.tsx                 # 매일의 명언 및 사자성어 듀얼 모드 모달 (TTS 발음 포함)
 │
 ├── hooks/
 │   ├── useCalendar.ts                  # 구글 캘린더 React Query 커스텀 훅 (재시도 래퍼 결합)
+│   ├── useCategories.ts                # 커스텀 카테고리 localStorage/React Query 양방향 동기화 훅
 │   └── useNetworkStatus.ts             # 온라인/오프라인 네트워크 연결 상태 실시간 감지 훅
 │
 ├── lib/
@@ -173,7 +184,7 @@ simple-schedule/
 ├── config.ts                           # 전역 설정 상수 (APP_VERSION, HELP_MESSAGE)
 ├── next.config.ts                      # Serwist PWA 빌드 래퍼 및 6대 HTTP 응답 보안 헤더 설정
 ├── eslint.config.mjs                   # ESLint 설정 파일 (public/sw.js 자동 배제)
-└── types/                              # 외부 라이브러리 타입 선언 (lunar-javascript.d.ts 등)
+└── types/                              # 타입 선언 (category.ts, lunar-javascript.d.ts 등)
 ```
 
 ---
@@ -232,7 +243,7 @@ simple-schedule/
 
 ---
 
-## 6. 주요 기능 및 수정 히스토리 (Changelog: Updates 1 ~ 27)
+## 6. 주요 기능 및 수정 히스토리 (Changelog: Updates 1 ~ 29)
 
 1. **상태 분기 처리 (조회 모드 vs 추가 모드)**: '전체 조회' 카테고리에서 날짜 탭 시 추가 폼 대신 일정 목록(조회 모드)을 우선 표시하고 상호 전환 버튼 제공.
 2. **대한민국 공휴일 연동 및 주말 강조**: 구글 대한민국 휴일 캘린더 병렬 패치, 일요일/공휴일 빨간색 표시 및 공휴일 명칭 표기.
@@ -261,6 +272,8 @@ simple-schedule/
 25. **구글 무료 번역 API 엔드포인트 안정화 및 ESLint 빌드 배제 최적화**: 구글 무료 번역의 기존 gtx 엔드포인트 429 차단 이슈를 해소하기 위해 `dict-chrome-ex` 엔드포인트 및 브라우저 User-Agent 헤더로 전환하고, `eslint.config.mjs`의 `globalIgnores`에 서비스 워커 번들 산출물(`public/sw.js`)을 추가하여 빌드 파이프라인 무결성을 확보.
 26. **노션 체크리스트 메모 입력창 최대 높이 확장**: `AutoResizeTextarea`의 동적 높이 상한선(`maxHeight`)을 기존 84px(약 2~3줄)에서 **160px(약 6~7줄)**로 확장하여 긴 메모나 코멘트를 입력할 때도 한눈에 시원하게 볼 수 있도록 개선.
 27. **로그인 세션 만료 처리 고도화 및 오프라인 캐시 보호 (Alert 무한 루프 해소)**: 브라우저 블로킹 `alert()`를 제거하고 비침해적 세션 만료 인앱 모달(`isSessionExpiredOpen`)로 개편, `isHandlingExpiryRef` 가드와 `fetchWithSessionRetry`의 `isFatalSessionError` 플래그로 연쇄적인 세션 재요청 및 메시지 중복 노출을 원천 차단. 오프라인(`!isOnline`) 감지 시에는 세션 만료 판정을 일체 유보하고 PWA 오프라인 캘린더 캐시를 100% 보존하여 조회 모드를 유지하며, 캐시 퍼지(`caches.delete`)는 사용자의 명시적 로그아웃 시에만 수행하도록 정책 분리.
+28. **카테고리 필터 커스터마이징 및 통합 설정 모달 (`SettingsModal`, `user_schedule_category`)**: 고정 카테고리(점심·저녁·휴가·메모·관심)를 사용자 정의 모델(`types/category.ts`)로 확장하고, `localStorage` 즉시 캐싱(`useSyncExternalStore`)과 Supabase(`user_schedule_category`) 양방향 동기화(`/api/settings/categories`)를 구축. 헤더의 기존 노션 아이콘을 톱니바퀴(`settings`) 버튼으로 통합해 `카테고리 필터` 및 `노션 설정` 2분할 탭 모달을 제공하고, `FilterCategories`, `MonthCalendar`, `BottomSheet` 전체에 다중 키워드·정렬 순서·8종 파스텔 컬러·인라인 강조를 동적 연동.
+29. **카테고리 아이콘 24종 확장 및 노션 데이터베이스 속성(날짜/상태/메모/체크리스트) 관리 기능**: `CATEGORY_PRESET_ICONS`를 기존 16종 호환성을 유지한 채 24종(6열 그리드)으로 확장. 아울러 `/api/notion/database` (`GET`/`PATCH`) 라우트와 `NotionSettingsPanel` 내 `데이터베이스 항목 관리` UI를 신설하여 빈 DB에서도 날짜(`date`), 상태(`select`: 시작 전/진행 중/완료), 메모(`rich_text`) 및 체크리스트(`checkbox`) 컬럼을 안전하게 조회·추가·이름 변경할 수 있도록 지원(삭제 제외, 변경 시 `notion-habits-summary` 캐시 즉시 무효화).
 
 ---
 

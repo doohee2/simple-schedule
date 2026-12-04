@@ -225,7 +225,7 @@ export default function NotionHabitChecklist({ selectedDate, isOffline = false, 
         <div className="flex flex-col gap-1 w-full px-2">
           <h4 className="font-bold text-on-surface text-sm">노션 연동이 설정되지 않았습니다</h4>
           <p className="text-xs text-on-surface-variant leading-relaxed break-keep w-full">
-            상단 헤더의 노션 아이콘을 눌러 액세스 토큰과 데이터베이스 ID를 등록해주세요.
+            상단 헤더의 설정(⚙️) 아이콘을 눌러 액세스 토큰과 데이터베이스 ID를 등록해주세요.
           </p>
         </div>
       </div>
