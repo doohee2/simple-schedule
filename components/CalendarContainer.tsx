@@ -20,6 +20,7 @@ export default function CalendarContainer() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
+  const [scrollResetKey, setScrollResetKey] = useState(0);
   
   // State for selected calendars
   const [selectedCalendars, setSelectedCalendars] = useState<string[]>(["primary"]);
@@ -55,14 +56,14 @@ export default function CalendarContainer() {
 
   const { data: calendars } = useCalendarList();
 
-  // Fetch events for the current and next month
-  const timeMin = startOfMonth(currentDate).toISOString();
+  // Fetch events for the previous, current, and next month (3-month continuous grid)
+  const timeMin = startOfMonth(subMonths(currentDate, 1)).toISOString();
   const timeMax = endOfMonth(addMonths(currentDate, 1)).toISOString();
   
   const { data: events, isLoading, isFetching, refetch } = useCalendarEvents(timeMin, timeMax, selectedCalendars);
 
-  // Background fetch for Notion habit summary across the 2-month interval
-  const startStr = format(startOfMonth(currentDate), "yyyy-MM-dd");
+  // Background fetch for Notion habit summary across the 3-month interval
+  const startStr = format(startOfMonth(subMonths(currentDate, 1)), "yyyy-MM-dd");
   const endStr = format(endOfMonth(addMonths(currentDate, 1)), "yyyy-MM-dd");
   const { data: habitSummary } = useNotionHabitSummary(startStr, endStr);
 
@@ -90,6 +91,16 @@ export default function CalendarContainer() {
 
   const handlePrevMonth = () => { if (isOnline) setCurrentDate(subMonths(currentDate, 1)); };
   const handleNextMonth = () => { if (isOnline) setCurrentDate(addMonths(currentDate, 1)); };
+
+  const handleResetToToday = () => {
+    if (isOnline) {
+      const now = new Date();
+      setCurrentDate(now);
+      setSelectedDate(now);
+      setIsMobileSheetOpen(false);
+    }
+    setScrollResetKey((k) => k + 1);
+  };
 
   const handleToggleCalendar = (calId: string) => {
     setSelectedCalendars(prev => {
@@ -154,14 +165,12 @@ export default function CalendarContainer() {
               onSelect={(cat) => {
                 setSelectedCategory(cat);
                 if (cat === ALL_CATEGORY_ID) {
-                  setSelectedDate(new Date());
-                  setIsMobileSheetOpen(false);
+                  handleResetToToday();
                 }
               }} 
               onRefetch={() => {
                 refetch();
-                setSelectedDate(new Date());
-                setIsMobileSheetOpen(false);
+                handleResetToToday();
               }}
             />
           </div>
@@ -174,6 +183,8 @@ export default function CalendarContainer() {
             }}
             onPrevMonth={handlePrevMonth}
             onNextMonth={handleNextMonth}
+            onTitleClick={handleResetToToday}
+            scrollResetKey={scrollResetKey}
             events={events || []}
             isLoading={isLoading || isFetching}
             selectedCategory={effectiveSelectedCategory}

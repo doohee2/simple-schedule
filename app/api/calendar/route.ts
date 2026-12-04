@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
     console.log(`[Sync] Starting Google Calendar fetch for timeMin: ${timeMin}, timeMax: ${timeMax}`);
 
     const buildUrl = (calId: string) => {
-      let url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events?singleEvents=true&orderBy=startTime&maxResults=250`;
+      let url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events?singleEvents=true&orderBy=startTime&maxResults=1000`;
       if (timeMin) url += `&timeMin=${encodeURIComponent(timeMin)}`;
       if (timeMax) url += `&timeMax=${encodeURIComponent(timeMax)}`;
       return url;

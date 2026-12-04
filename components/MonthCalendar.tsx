@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
   format,
   startOfWeek,
@@ -10,8 +10,11 @@ import {
   isSameDay,
   isBefore,
   startOfDay,
+  startOfMonth,
+  endOfMonth,
   parseISO,
   addMonths,
+  subMonths,
 } from "date-fns";
 import { ko } from "date-fns/locale";
 import { CalendarEvent, HabitSummaryMap } from "@/hooks/useCalendar";
@@ -31,6 +34,8 @@ interface MonthCalendarProps {
   onDateSelect: (date: Date) => void;
   onPrevMonth: () => void;
   onNextMonth: () => void;
+  onTitleClick?: () => void;
+  scrollResetKey?: number;
   events: CalendarEvent[];
   isLoading: boolean;
   selectedCategory: string;
@@ -41,6 +46,9 @@ interface MonthCalendarProps {
   starredCalendarId?: string | null;
   isMobileSheetOpen?: boolean;
 }
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 type BorderStyle = "dashed" | "half-dashed" | "solid";
 
@@ -109,6 +117,8 @@ export default function MonthCalendar({
   onDateSelect,
   onPrevMonth,
   onNextMonth,
+  onTitleClick,
+  scrollResetKey = 0,
   events,
   isLoading,
   selectedCategory,
@@ -121,6 +131,8 @@ export default function MonthCalendar({
 }: MonthCalendarProps) {
   const [fontSize, setFontSize] = useState<"sm" | "md" | "lg">("md");
   const [isQuotesOpen, setIsQuotesOpen] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const currentMonthStartRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleOpenQuotes = () => setIsQuotesOpen(true);
@@ -161,11 +173,31 @@ export default function MonthCalendar({
   const eventFontSizeClass = fontSize === "sm" ? "text-[9px]" : fontSize === "lg" ? "text-[12px]" : "text-[11px]";
   const maxEventsCount = fontSize === "sm" ? 5 : 4;
 
+  const prevMonth = subMonths(currentDate, 1);
   const nextMonth = addMonths(currentDate, 1);
-  const isSameYr = currentDate.getFullYear() === nextMonth.getFullYear();
-  const titleText = isSameYr
-    ? `${format(currentDate, "yyyy년 M월", { locale: ko })}~${format(nextMonth, "M월", { locale: ko })}`
-    : `${format(currentDate, "yyyy년 M월", { locale: ko })}~${format(nextMonth, "yyyy년 M월", { locale: ko })}`;
+  const titleText = format(currentDate, "yyyy년 M월", { locale: ko });
+  const currentYearMonthKey = format(currentDate, "yyyy-MM");
+
+  useIsomorphicLayoutEffect(() => {
+    const scrollToCurrentMonth = () => {
+      const container = scrollContainerRef.current;
+      const target = currentMonthStartRef.current;
+      if (!container || !target) return;
+      const STICKY_HEADER_HEIGHT = 28;
+      const containerRect = container.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const nextTop =
+        targetRect.top -
+        containerRect.top +
+        container.scrollTop -
+        STICKY_HEADER_HEIGHT;
+      container.scrollTop = Math.max(0, Math.round(nextTop));
+    };
+
+    scrollToCurrentMonth();
+    const rafId = window.requestAnimationFrame(scrollToCurrentMonth);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [currentYearMonthKey, scrollResetKey]);
 
   const today = startOfDay(new Date());
 
@@ -211,7 +243,14 @@ export default function MonthCalendar({
       <div className="flex justify-between items-center mt-2 mb-0.5 px-margin-mobile shrink-0">
         <div className="flex items-center space-x-1.5">
           <h2 className="text-base font-bold text-on-surface flex items-center leading-none tracking-tight mt-[2px]">
-            {titleText}
+            <button
+              type="button"
+              onClick={onTitleClick}
+              title={isOffline ? "현재 기준 월 시작으로 이동" : "오늘(이번 달)로 이동"}
+              className="hover:text-primary transition-colors active:scale-95 text-left"
+            >
+              {titleText}
+            </button>
             {isLoading && <span className="material-symbols-outlined animate-spin text-sm text-outline ml-2">refresh</span>}
           </h2>
           <button 
@@ -243,7 +282,10 @@ export default function MonthCalendar({
       </div>
 
       <div className="flex-1 flex flex-col border-t border-b border-outline-variant bg-surface transition-opacity duration-300 min-h-0">
-        <div className={`flex-1 overflow-y-auto [container-type:size] ${isLoading ? 'opacity-50' : 'opacity-100'}`}>
+        <div
+          ref={scrollContainerRef}
+          className={`flex-1 overflow-y-auto [container-type:size] ${isLoading ? 'opacity-50' : 'opacity-100'}`}
+        >
           <div className="h-[28px] grid grid-cols-7 border-b border-outline-variant bg-surface-container-low shrink-0 sticky top-0 z-30 items-center">
             <div className="text-right pr-1.5 font-label-caps text-[11px] tracking-wide text-error">일</div>
             <div className="text-right pr-1.5 font-label-caps text-[11px] tracking-wide text-on-surface-variant">월</div>
@@ -256,16 +298,23 @@ export default function MonthCalendar({
           <div className="flex flex-col">
             <div className="grid grid-cols-7 auto-rows-[calc((100cqh-28px)/5)]">
               {(() => {
-                const month1Start = startOfDay(new Date(currentDate.getFullYear(), currentDate.getMonth(), 1));
-                const month2End = startOfDay(new Date(nextMonth.getFullYear(), nextMonth.getMonth() + 1, 0));
+                const prevMonthStart = startOfDay(startOfMonth(prevMonth));
+                const currentMonthStart = startOfDay(startOfMonth(currentDate));
+                const nextMonthEnd = startOfDay(endOfMonth(nextMonth));
 
-                const startDate = startOfWeek(month1Start);
-                const endDate = endOfWeek(month2End);
+                const startDate = startOfWeek(prevMonthStart);
+                const endDate = endOfWeek(nextMonthEnd);
                 const days = eachDayOfInterval({ start: startDate, end: endDate });
+
+                const isInRange = (d: Date) =>
+                  isSameMonth(d, prevMonthStart) ||
+                  isSameMonth(d, currentMonthStart) ||
+                  isSameMonth(d, nextMonth);
 
                 return days.map((day, idx) => {
                   const isSelected = selectedDate ? isSameDay(day, selectedDate) : false;
-                  const isCurrentMonth = isSameMonth(day, month1Start) || isSameMonth(day, nextMonth);
+                  const isInDisplayRange = isInRange(day);
+                  const isCurrentMonthFirstDay = isSameDay(day, currentMonthStart);
                   const isPast = isBefore(day, today);
                   const isTodayDay = isSameDay(day, today);
                   const isWeekend = idx % 7 === 0 || idx % 7 === 6;
@@ -364,22 +413,29 @@ export default function MonthCalendar({
 
                   const displayLimit = displayItems[displayItems.length - 1]?.isOther ? maxEventsCount + 1 : maxEventsCount;
 
-                  // Check boundaries for Month 1 vs Month 2
-                  const isM1 = isSameMonth(day, month1Start);
-                  const isNextDayM2 = idx + 1 < days.length && isSameMonth(days[idx + 1], nextMonth);
-                  const isNextWeekM2 = idx + 7 < days.length && isSameMonth(days[idx + 7], nextMonth);
-
+                  // Check boundaries across all 3 months (prev <-> current, current <-> next)
                   const isRightEdge = (idx + 1) % 7 === 0;
+                  const nextDay = idx + 1 < days.length ? days[idx + 1] : null;
+                  const nextWeekDay = idx + 7 < days.length ? days[idx + 7] : null;
 
-                  const thickRight = isM1 && isNextDayM2 && !isRightEdge;
-                  const thickBottom = isM1 && isNextWeekM2;
+                  const thickRight =
+                    isInDisplayRange &&
+                    !!nextDay &&
+                    isInRange(nextDay) &&
+                    !isSameMonth(day, nextDay) &&
+                    !isRightEdge;
+                  const thickBottom =
+                    isInDisplayRange &&
+                    !!nextWeekDay &&
+                    isInRange(nextWeekDay) &&
+                    !isSameMonth(day, nextWeekDay);
 
                   const borderR = thickRight ? 'border-r-2 border-r-outline z-10' : (!isRightEdge ? 'border-r border-outline-variant' : '');
                   const borderB = thickBottom ? 'border-b-2 border-b-outline z-10' : 'border-b border-outline-variant';
 
                   const borderClasses = `${borderR} ${borderB}`;
 
-                  if (!isCurrentMonth) {
+                  if (!isInDisplayRange) {
                     return (
                       <div key={idx} className={`${borderClasses} flex flex-col justify-start px-[1px] py-[2px] text-outline-variant opacity-30 overflow-hidden`}>
                         <div className="w-full flex items-center justify-end h-5">
@@ -427,6 +483,7 @@ export default function MonthCalendar({
                   return (
                     <div
                       key={idx}
+                      ref={isCurrentMonthFirstDay ? currentMonthStartRef : undefined}
                       onClick={() => onDateSelect(day)}
                       className={`flex flex-col justify-start px-[1px] py-[2px] cursor-pointer relative overflow-hidden ${borderStyle} ${cellBgClass} ${isSelected ? (isMobileSheetOpen ? 'ring-2 ring-primary ring-inset z-10 bg-primary/10' : 'md:ring-2 md:ring-primary md:ring-inset md:z-10 md:bg-primary/10') : ''} ${isPast && !isTodayDay ? 'opacity-50 grayscale' : ''}`}
                     >

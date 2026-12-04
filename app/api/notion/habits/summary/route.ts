@@ -119,11 +119,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ summary: {} });
     }
 
-    // 2. Query Database in batch for the 2-month range
-    const queryRes = await fetch(`https://api.notion.com/v1/databases/${databaseId}/query`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
+    // 2. Query Database in batch across the 3-month range (bounded pagination up to 3 pages)
+    const pages: NotionPage[] = [];
+    let nextCursor: string | undefined;
+
+    for (let pageIndex = 0; pageIndex < 3; pageIndex++) {
+      const requestBody: Record<string, unknown> = {
         page_size: 100,
         filter: {
           and: [
@@ -137,16 +138,39 @@ export async function GET(req: NextRequest) {
             },
           ],
         },
-      }),
-    });
+      };
+      if (nextCursor) {
+        requestBody.start_cursor = nextCursor;
+      }
 
-    if (!queryRes.ok) {
-      console.error("[Notion Summary Query] Error:", await queryRes.text());
-      return NextResponse.json({ summary: {} });
+      const queryRes = await fetch(
+        `https://api.notion.com/v1/databases/${databaseId}/query`,
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify(requestBody),
+        }
+      );
+
+      if (!queryRes.ok) {
+        console.error("[Notion Summary Query] Error:", await queryRes.text());
+        if (pageIndex === 0) {
+          return NextResponse.json({ summary: {} });
+        }
+        break;
+      }
+
+      const queryJson = await queryRes.json();
+      if (Array.isArray(queryJson.results)) {
+        pages.push(...(queryJson.results as NotionPage[]));
+      }
+
+      if (queryJson.has_more && typeof queryJson.next_cursor === "string") {
+        nextCursor = queryJson.next_cursor;
+      } else {
+        break;
+      }
     }
-
-    const queryJson = await queryRes.json();
-    const pages: NotionPage[] = queryJson.results || [];
 
     const summary: Record<string, unknown> = {};
 

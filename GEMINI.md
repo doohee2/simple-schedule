@@ -18,10 +18,11 @@
 
 ## 2. 주요 기능 설명 (Core Features)
 
-### 📅 1) 2달 연속 무한 스크롤 캘린더 (Seamless 2-Month Grid)
-- 이번 달과 다음 달의 날짜를 단일 CSS Grid(`eachDayOfInterval`)로 끊김 없이 이어붙여, 달과 달 사이의 빈 여백 없이 연속적으로 탐색할 수 있습니다.
-- 첫 번째 달과 두 번째 달의 경계선(마지막 주차 하단 및 마지막 날짜 우측)에 동적 테두리(`border-2`)를 렌더링하여 월의 구분을 시각적으로 명확히 표시합니다.
-- 상단 연/월 헤더와 요일 행(`일 월 화 수 목 금 토`)은 화면 상단에 고정(`sticky`)되며, 날짜 그리드 영역만 부드럽게 스크롤됩니다.
+### 📅 1) 3개월 연속 무한 스크롤 캘린더 (Seamless 3-Month Grid)
+- 전달, 이번 달, 다음 달의 날짜를 단일 CSS Grid(`eachDayOfInterval`)로 끊김 없이 이어붙여, 앞뒤 달을 빈 여백 없이 연속적으로 탐색할 수 있습니다.
+- 진입 및 기준 월 이동 시 스크롤 위치가 **'이번 달' 1일이 속한 첫 번째 주**의 상단 고정 요일 헤더(`sticky top-0`) 바로 아래에 자동으로 맞춰지며, 위로 스크롤하면 전달을, 아래로 스크롤하면 다음 달을 자유롭게 조회할 수 있습니다.
+- 전달↔이번 달, 이번 달↔다음 달 두 경계(각 월의 마지막 주차 하단 및 마지막 날짜 우측)에 동적 테두리(`border-2`)를 렌더링하여 월의 구분을 시각적으로 명확히 표시합니다.
+- 상단 연/월 헤더(`yyyy년 M월`)와 요일 행(`일 월 화 수 목 금 토`)은 화면 상단에 고정되며, 연/월 헤더 또는 '전체' 버튼 클릭 시 오늘 기준 월 시작 위치로 즉시 복귀합니다.
 
 ### 🗓️ 2) 구글 캘린더 연동 및 일정 관리 (Google Calendar Sync)
 - **일정 조회 / 추가 / 수정 / 삭제 (CRUD)**: 구글 공식 API를 프록시 라우트로 중계하여 안정적인 일정 관리를 지원합니다. React Query의 낙관적 업데이트(Optimistic Update)를 통해 네트워크 지연 없이 즉각적인 UI 반영을 제공합니다.
@@ -142,7 +143,7 @@ simple-schedule/
 │   │   ├── notion/token/route.ts       # Supabase 연동 노션 토큰/DB_ID 조회 및 저장
 │   │   ├── notion/database/route.ts    # 노션 DB 속성(날짜/상태/메모/체크리스트) 조회(GET) 및 추가·이름변경(PATCH)
 │   │   ├── notion/habits/route.ts      # 노션 체크리스트 조회(GET) 및 실시간 수정(POST)
-│   │   ├── notion/habits/summary/route.ts # 2달치 습관 일괄 배치 쿼리 및 진행률 요약
+│   │   ├── notion/habits/summary/route.ts # 3개월치 습관 일괄 배치 쿼리(페이지네이션 포함) 및 진행률 요약
 │   │   ├── settings/categories/route.ts # Supabase 연동 사용자 커스텀 카테고리 조회(GET) 및 저장(PUT)
 │   │   ├── quotes/route.ts             # ZenQuotes 명언 호출 백엔드 라우트
 │   │   ├── translate/route.ts          # Gemini AI 번역 및 무료 구글 번역 폴백 라우트
@@ -156,7 +157,7 @@ simple-schedule/
 ├── components/
 │   ├── Header.tsx                      # 상단 네비게이션, 앱정보 모달, 테마/설정/캘린더 트리거, 로그아웃
 │   ├── CalendarContainer.tsx           # 캘린더 전역 상태 허브 (날짜, 카테고리, 패널 높이 조절)
-│   ├── MonthCalendar.tsx               # 2달 연속 무한 스크롤 CSS 그리드 달력 및 노션 4단계 아이콘
+│   ├── MonthCalendar.tsx               # 3개월 연속 무한 스크롤 CSS 그리드 달력, 이번 달 자동 스크롤 및 노션 4단계 아이콘
 │   ├── FilterCategories.tsx            # 동적 커스텀 카테고리 필터 칩 버튼 (전체 고정 + 커스텀 항목)
 │   ├── BottomSheet.tsx                 # 모바일 바텀시트 / 데스크톱 우측 패널 전환 반응형 인터페이스
 │   ├── CalendarSelectorSheet.tsx       # 다중 구글 캘린더 선택 및 즐겨찾기 바텀 시트
@@ -243,7 +244,7 @@ simple-schedule/
 
 ---
 
-## 6. 주요 기능 및 수정 히스토리 (Changelog: Updates 1 ~ 29)
+## 6. 주요 기능 및 수정 히스토리 (Changelog: Updates 1 ~ 30)
 
 1. **상태 분기 처리 (조회 모드 vs 추가 모드)**: '전체 조회' 카테고리에서 날짜 탭 시 추가 폼 대신 일정 목록(조회 모드)을 우선 표시하고 상호 전환 버튼 제공.
 2. **대한민국 공휴일 연동 및 주말 강조**: 구글 대한민국 휴일 캘린더 병렬 패치, 일요일/공휴일 빨간색 표시 및 공휴일 명칭 표기.
@@ -274,6 +275,7 @@ simple-schedule/
 27. **로그인 세션 만료 처리 고도화 및 오프라인 캐시 보호 (Alert 무한 루프 해소)**: 브라우저 블로킹 `alert()`를 제거하고 비침해적 세션 만료 인앱 모달(`isSessionExpiredOpen`)로 개편, `isHandlingExpiryRef` 가드와 `fetchWithSessionRetry`의 `isFatalSessionError` 플래그로 연쇄적인 세션 재요청 및 메시지 중복 노출을 원천 차단. 오프라인(`!isOnline`) 감지 시에는 세션 만료 판정을 일체 유보하고 PWA 오프라인 캘린더 캐시를 100% 보존하여 조회 모드를 유지하며, 캐시 퍼지(`caches.delete`)는 사용자의 명시적 로그아웃 시에만 수행하도록 정책 분리.
 28. **카테고리 필터 커스터마이징 및 통합 설정 모달 (`SettingsModal`, `user_schedule_category`)**: 고정 카테고리(점심·저녁·휴가·메모·관심)를 사용자 정의 모델(`types/category.ts`)로 확장하고, `localStorage` 즉시 캐싱(`useSyncExternalStore`)과 Supabase(`user_schedule_category`) 양방향 동기화(`/api/settings/categories`)를 구축. 헤더의 기존 노션 아이콘을 톱니바퀴(`settings`) 버튼으로 통합해 `카테고리 필터` 및 `노션 설정` 2분할 탭 모달을 제공하고, `FilterCategories`, `MonthCalendar`, `BottomSheet` 전체에 다중 키워드·정렬 순서·8종 파스텔 컬러·인라인 강조를 동적 연동.
 29. **카테고리 아이콘 24종 확장 및 노션 데이터베이스 속성(날짜/상태/메모/체크리스트) 관리 기능**: `CATEGORY_PRESET_ICONS`를 기존 16종 호환성을 유지한 채 24종(6열 그리드)으로 확장. 아울러 `/api/notion/database` (`GET`/`PATCH`) 라우트와 `NotionSettingsPanel` 내 `데이터베이스 항목 관리` UI를 신설하여 빈 DB에서도 날짜(`date`), 상태(`select`: 시작 전/진행 중/완료), 메모(`rich_text`) 및 체크리스트(`checkbox`) 컬럼을 안전하게 조회·추가·이름 변경할 수 있도록 지원(삭제 제외, 변경 시 `notion-habits-summary` 캐시 즉시 무효화).
+30. **3개월 연속 스크롤 캘린더 확장 및 이번 달 자동 스크롤 포커스**: 기존 2달 그리드를 **전달·이번 달·다음 달 3개월 연속 그리드**로 확장하고 Google Calendar(`maxResults=1000`) 및 Notion 습관 요약(`has_more`/`next_cursor` 페이지네이션 루프) 조회 범위를 3개월로 보강. 전달↔이번 달 및 이번 달↔다음 달 2곳의 월 경계선(`border-2`)을 동적 렌더링하며, 초기 진입·기준 월 변경·연/월 또는 '전체' 복귀 시 `getBoundingClientRect()` 기반 상대 좌표 계산으로 `sticky` 요일 헤더 바로 아래 이번 달 시작 주로 자동 스크롤되도록 개선.
 
 ---
 
