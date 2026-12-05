@@ -3,6 +3,7 @@
 import { useState } from "react";
 import CategoryCustomizePanel from "./CategoryCustomizePanel";
 import NotionSettingsPanel from "./NotionSettingsPanel";
+import CalendarSettingsPanel from "./CalendarSettingsPanel";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -10,7 +11,7 @@ interface SettingsModalProps {
   isOffline: boolean;
 }
 
-type SettingsTab = "categories" | "notion";
+type SettingsTab = "categories" | "notion" | "calendar";
 
 function SettingsModalContent({
   onClose,
@@ -50,17 +51,17 @@ function SettingsModalContent({
           </div>
 
           {/* Segmented Tab Bar */}
-          <div className="grid grid-cols-2 gap-1 p-1 bg-surface-container-low border border-outline-variant/60 rounded-xl">
+          <div className="grid grid-cols-3 gap-1 p-1 bg-surface-container-low border border-outline-variant/60 rounded-xl">
             <button
               type="button"
               onClick={() => setActiveTab("categories")}
-              className={`h-9 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+              className={`h-9 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition-all whitespace-nowrap ${
                 activeTab === "categories"
                   ? "bg-surface text-primary shadow-xs border border-outline-variant/60"
                   : "text-on-surface-variant hover:text-on-surface"
               }`}
             >
-              <span className="material-symbols-outlined text-[17px]">
+              <span className="material-symbols-outlined text-[16px]">
                 tune
               </span>
               <span>카테고리 필터</span>
@@ -68,7 +69,7 @@ function SettingsModalContent({
             <button
               type="button"
               onClick={() => setActiveTab("notion")}
-              className={`h-9 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+              className={`h-9 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition-all whitespace-nowrap ${
                 activeTab === "notion"
                   ? "bg-surface text-primary shadow-xs border border-outline-variant/60"
                   : "text-on-surface-variant hover:text-on-surface"
@@ -76,7 +77,7 @@ function SettingsModalContent({
             >
               <svg
                 viewBox="0 0 24 24"
-                className="w-[15px] h-[15px] fill-current"
+                className="w-[14px] h-[14px] fill-current shrink-0"
                 xmlns="http://www.w3.org/2000/svg"
               >
                 <path d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V5.354c0-.606-.233-.933-.888-.887L5.86 5.308c-.467.046-.608.28-.608.98z" />
@@ -87,6 +88,20 @@ function SettingsModalContent({
                 <path d="M14.643 8.337v7.697c0 .42-.14.7-.514.7L12.5 16.828c-.28.046-.373-.093-.373-.373v-5.692L8.719 17.06c-.187.234-.327.327-.607.327l-1.354-.093c-.234-.047-.327-.234-.327-.514V8.943c0-.373.14-.606.514-.606l1.354-.093c.28-.047.373.093.373.373v5.692l3.361-6.158c.234-.373.467-.467.747-.514l1.354-.093c.327 0 .5.14.5.793z" />
               </svg>
               <span>노션 설정</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("calendar")}
+              className={`h-9 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition-all whitespace-nowrap ${
+                activeTab === "calendar"
+                  ? "bg-surface text-primary shadow-xs border border-outline-variant/60"
+                  : "text-on-surface-variant hover:text-on-surface"
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]">
+                calendar_month
+              </span>
+              <span>캘린더 설정</span>
             </button>
           </div>
 
@@ -113,6 +128,10 @@ function SettingsModalContent({
           <NotionSettingsPanel
             isActive={activeTab === "notion"}
             isOffline={isOffline}
+            onClose={onClose}
+          />
+          <CalendarSettingsPanel
+            isActive={activeTab === "calendar"}
             onClose={onClose}
           />
         </div>

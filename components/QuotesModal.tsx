@@ -34,7 +34,7 @@ export default function QuotesModal({ isOpen, onClose }: QuotesModalProps) {
 
   useEffect(() => {
     const savedStartup = localStorage.getItem("show_quotes_on_startup");
-    if (savedStartup === "false") setShowOnStartup(false);
+    setShowOnStartup(savedStartup !== "false");
 
     const savedZen = localStorage.getItem("use_zen_quotes");
     const savedIdiom = localStorage.getItem("use_idioms");

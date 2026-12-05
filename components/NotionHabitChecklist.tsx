@@ -377,6 +377,28 @@ export default function NotionHabitChecklist({ selectedDate, isOffline = false, 
         >
           <span className="material-symbols-outlined text-[20px]">refresh</span>
         </button>
+        {pageUrl && (
+          <a
+            href={pageUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h-[48px] px-4 bg-surface-variant text-on-surface-variant hover:opacity-90 active:scale-95 transition-all flex items-center justify-center shrink-0"
+            aria-label="노션 원본 페이지 바로가기"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="w-[20px] h-[20px] fill-current"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V5.354c0-.606-.233-.933-.888-.887L5.86 5.308c-.467.046-.608.28-.608.98z" />
+              <path
+                d="M18.796 5.679L7.357 6.425c-.234.047-.327.234-.327.467v12.271c0 .28.094.513.374.466l11.439-.699c.327-.047.42-.234.42-.514V6.146c0-.28-.14-.513-.467-.467z"
+                opacity=".2"
+              />
+              <path d="M14.643 8.337v7.697c0 .42-.14.7-.514.7L12.5 16.828c-.28.046-.373-.093-.373-.373v-5.692L8.719 17.06c-.187.234-.327.327-.607.327l-1.354-.093c-.234-.047-.327-.234-.327-.514V8.943c0-.373.14-.606.514-.606l1.354-.093c.28-.047.373.093.373.373v5.692l3.361-6.158c.234-.373.467-.467.747-.514l1.354-.093c.327 0 .5.14.5.793z" />
+            </svg>
+          </a>
+        )}
         <button
           onClick={handleSave}
           disabled={saving || !hasChanges || isOffline}

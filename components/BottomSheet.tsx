@@ -55,7 +55,6 @@ export default function BottomSheet({
   const [isMultiDay, setIsMultiDay] = useState(false);
   const [isReadOnly, setIsReadOnly] = useState(false);
   const [editingCalendarId, setEditingCalendarId] = useState("primary");
-  const [habitPageUrl, setHabitPageUrl] = useState<string | null>(null);
 
   // Swipe/Drag state
   const [isMinimized, setIsMinimized] = useState(false);
@@ -457,29 +456,6 @@ export default function BottomSheet({
                     <span className="material-symbols-outlined">arrow_back</span>
                   </button>
                 )}
-                {mode === "habit" && habitPageUrl && (
-                  <a
-                    href={habitPageUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-8 h-8 bg-surface-variant text-primary border border-outline-variant/60 rounded-md flex items-center justify-center hover:opacity-85 active:scale-95 transition-all shrink-0"
-                    title="노션 원본 페이지 바로가기"
-                    aria-label="노션 원본 페이지 바로가기"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      className="w-[18px] h-[18px] fill-current"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <path d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V5.354c0-.606-.233-.933-.888-.887L5.86 5.308c-.467.046-.608.28-.608.98z" />
-                      <path
-                        d="M18.796 5.679L7.357 6.425c-.234.047-.327.234-.327.467v12.271c0 .28.094.513.374.466l11.439-.699c.327-.047.42-.234.42-.514V6.146c0-.28-.14-.513-.467-.467z"
-                        opacity=".2"
-                      />
-                      <path d="M14.643 8.337v7.697c0 .42-.14.7-.514.7L12.5 16.828c-.28.046-.373-.093-.373-.373v-5.692L8.719 17.06c-.187.234-.327.327-.607.327l-1.354-.093c-.234-.047-.327-.234-.327-.514V8.943c0-.373.14-.606.514-.606l1.354-.093c.28-.047.373.093.373.373v5.692l3.361-6.158c.234-.373.467-.467.747-.514l1.354-.093c.327 0 .5.14.5.793z" />
-                    </svg>
-                  </a>
-                )}
                 <h3 className="font-headline-lg-mobile text-headline-lg-mobile text-on-surface flex items-baseline gap-2">
                   <div className="flex items-center">
                     <span>{format(selectedDate, "M월 d일", { locale: ko })} {mode === "habit" ? "체크리스트" : `일정 ${mode === "add" ? "추가" : mode === "edit" ? "수정" : ""}`}</span>
@@ -583,7 +559,7 @@ export default function BottomSheet({
           )}
 
           {mode === "habit" ? (
-            <NotionHabitChecklist selectedDate={selectedDate} onBack={() => setMode("view")} isOffline={isOffline} onPageUrlChange={setHabitPageUrl} />
+            <NotionHabitChecklist selectedDate={selectedDate} onBack={() => setMode("view")} isOffline={isOffline} />
           ) : mode === "view" ? (
             <div className="flex flex-col gap-1 pb-4">
               {sortedEvents.map(event => {
