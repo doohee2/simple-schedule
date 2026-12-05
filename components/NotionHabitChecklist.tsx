@@ -372,7 +372,7 @@ export default function NotionHabitChecklist({ selectedDate, isOffline = false, 
         <button
           onClick={() => fetchHabits(true)}
           disabled={loading || saving || isOffline}
-          className="h-[48px] px-4 bg-surface-variant text-on-surface-variant font-bold text-xs hover:opacity-90 active:scale-95 transition-all flex items-center gap-1.5 disabled:opacity-50"
+          className="w-[48px] h-[48px] shrink-0 bg-surface-variant text-on-surface-variant font-bold text-xs hover:opacity-90 active:scale-95 transition-all flex items-center justify-center disabled:opacity-50"
           title={isOffline ? "오프라인 상태에서는 갱신할 수 없습니다." : "새로고침"}
         >
           <span className="material-symbols-outlined text-[20px]">refresh</span>
@@ -382,7 +382,7 @@ export default function NotionHabitChecklist({ selectedDate, isOffline = false, 
             href={pageUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="h-[48px] px-4 bg-surface-variant text-on-surface-variant hover:opacity-90 active:scale-95 transition-all flex items-center justify-center shrink-0"
+            className="w-[48px] h-[48px] shrink-0 bg-surface-variant text-on-surface-variant hover:opacity-90 active:scale-95 transition-all flex items-center justify-center"
             aria-label="노션 원본 페이지 바로가기"
           >
             <svg

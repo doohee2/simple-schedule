@@ -479,24 +479,24 @@ export default function BottomSheet({
               <div className="flex items-center gap-2">
                 {mode === "view" ? (
                   <div className="flex items-center gap-1.5">
+                    {!isOffline && (
+                      <button
+                        onClick={() => setMode("add")}
+                        title="일정 추가"
+                        className="w-10 h-10 bg-primary text-on-primary flex items-center justify-center hover:opacity-80 transition-opacity active:scale-95"
+                      >
+                        <span className="material-symbols-outlined">add</span>
+                      </button>
+                    )}
                     <button
                       onClick={() => setMode("habit")}
                       title="노션 습관 체크리스트"
                       className="w-10 h-10 bg-surface-variant text-primary border border-outline-variant/60 flex items-center justify-center hover:opacity-80 transition-opacity active:scale-95"
                     >
-                    <span className="material-symbols-outlined text-[22px]">check_box</span>
-                  </button>
-                  {!isOffline && (
-                    <button
-                      onClick={() => setMode("add")}
-                      title="일정 추가"
-                      className="w-10 h-10 bg-primary text-on-primary flex items-center justify-center hover:opacity-80 transition-opacity active:scale-95"
-                    >
-                      <span className="material-symbols-outlined">add</span>
+                      <span className="material-symbols-outlined text-[22px]">check_box</span>
                     </button>
-                  )}
-                </div>
-              ) : mode === "habit" ? (
+                  </div>
+                ) : mode === "habit" ? (
                 <button
                   onClick={() => setMode("view")}
                   title="일정 조회"
