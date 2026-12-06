@@ -1,10 +1,9 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import dynamic from "next/dynamic";
 import { format, parseISO, isSameDay, addDays, startOfDay } from "date-fns";
 import { ko } from "date-fns/locale";
-// @ts-ignore
-import { Lunar } from "lunar-javascript";
 import { useAddCalendarEvent, useUpdateCalendarEvent, useDeleteCalendarEvent, CalendarEvent, CalendarListEntry, HabitSummaryMap } from "@/hooks/useCalendar";
 import {
   ALL_CATEGORY_ID,
@@ -14,7 +13,34 @@ import {
   getCategoryPrimaryPrefix,
   matchesCategoryKeywords,
 } from "@/types/category";
-import NotionHabitChecklist from "./NotionHabitChecklist";
+
+const NotionHabitChecklist = dynamic(() => import("./NotionHabitChecklist"), {
+  ssr: false,
+});
+
+const chineseLunarFormatter =
+  typeof Intl !== "undefined"
+    ? new Intl.DateTimeFormat("en-u-ca-chinese", {
+        month: "numeric",
+        day: "numeric",
+      })
+    : null;
+
+function formatLunarDate(date: Date): string {
+  if (!chineseLunarFormatter) return "";
+  try {
+    const parts = chineseLunarFormatter.formatToParts(date);
+    const rawMonth = parts.find((p) => p.type === "month")?.value || "";
+    const day = parts.find((p) => p.type === "day")?.value || "";
+    if (!rawMonth || !day) return "";
+    const month = rawMonth.endsWith("bis")
+      ? `윤${rawMonth.slice(0, -3)}`
+      : rawMonth;
+    return `${month}.${day}`;
+  } catch {
+    return "";
+  }
+}
 
 const DEFAULT_KEYWORD_CATEGORIES = DEFAULT_CATEGORIES.filter(
   (c) => c.kind === "keyword"
@@ -491,11 +517,14 @@ export default function BottomSheet({
                       </button>
                     )}
                   </div>
-                  {selectedDate && mode !== "habit" && (
-                    <span className="text-sm font-normal text-outline-variant tracking-tight">
-                      (음력 {Lunar.fromDate(selectedDate).getMonth()}.{Lunar.fromDate(selectedDate).getDay()})
-                    </span>
-                  )}
+                  {selectedDate && mode !== "habit" && (() => {
+                    const lunarStr = formatLunarDate(selectedDate);
+                    return lunarStr ? (
+                      <span className="text-sm font-normal text-outline-variant tracking-tight">
+                        (음력 {lunarStr})
+                      </span>
+                    ) : null;
+                  })()}
                 </h3>
               </div>
               <div className="flex items-center gap-2">

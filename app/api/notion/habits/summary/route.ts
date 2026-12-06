@@ -90,11 +90,44 @@ export async function GET(req: NextRequest) {
       "Content-Type": "application/json",
     };
 
-    // 1. Fetch DB schema to determine primary date property
-    const dbRes = await fetch(`https://api.notion.com/v1/databases/${databaseId}`, {
-      method: "GET",
-      headers,
-    });
+    const queryDatabasePage = (
+      propName: string,
+      cursor?: string
+    ) => {
+      const requestBody: Record<string, unknown> = {
+        page_size: 100,
+        filter: {
+          and: [
+            {
+              property: propName,
+              date: { on_or_after: start },
+            },
+            {
+              property: propName,
+              date: { on_or_before: end },
+            },
+          ],
+        },
+      };
+      if (cursor) {
+        requestBody.start_cursor = cursor;
+      }
+
+      return fetch(`https://api.notion.com/v1/databases/${databaseId}/query`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(requestBody),
+      });
+    };
+
+    // 1. Fetch DB schema and optimistically query default "날짜" column in parallel
+    const [dbRes, optimisticQueryRes] = await Promise.all([
+      fetch(`https://api.notion.com/v1/databases/${databaseId}`, {
+        method: "GET",
+        headers,
+      }),
+      queryDatabasePage("날짜").catch(() => null),
+    ]);
 
     if (!dbRes.ok) {
       return NextResponse.json({ summary: {}, error: "Failed to access database" });
@@ -119,38 +152,26 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ summary: {} });
     }
 
-    // 2. Query Database in batch across the 3-month range (bounded pagination up to 3 pages)
+    // 2. Collect query results across the 3-month range (bounded pagination up to 3 pages)
     const pages: NotionPage[] = [];
     let nextCursor: string | undefined;
+    let startPageIndex = 0;
 
-    for (let pageIndex = 0; pageIndex < 3; pageIndex++) {
-      const requestBody: Record<string, unknown> = {
-        page_size: 100,
-        filter: {
-          and: [
-            {
-              property: datePropName,
-              date: { on_or_after: start },
-            },
-            {
-              property: datePropName,
-              date: { on_or_before: end },
-            },
-          ],
-        },
-      };
-      if (nextCursor) {
-        requestBody.start_cursor = nextCursor;
+    if (datePropName === "날짜" && optimisticQueryRes && optimisticQueryRes.ok) {
+      const firstJson = await optimisticQueryRes.json();
+      if (Array.isArray(firstJson.results)) {
+        pages.push(...(firstJson.results as NotionPage[]));
       }
+      if (firstJson.has_more && typeof firstJson.next_cursor === "string") {
+        nextCursor = firstJson.next_cursor;
+        startPageIndex = 1;
+      } else {
+        startPageIndex = 3; // Completed in 1 parallel round-trip
+      }
+    }
 
-      const queryRes = await fetch(
-        `https://api.notion.com/v1/databases/${databaseId}/query`,
-        {
-          method: "POST",
-          headers,
-          body: JSON.stringify(requestBody),
-        }
-      );
+    for (let pageIndex = startPageIndex; pageIndex < 3; pageIndex++) {
+      const queryRes = await queryDatabasePage(datePropName, nextCursor);
 
       if (!queryRes.ok) {
         console.error("[Notion Summary Query] Error:", await queryRes.text());

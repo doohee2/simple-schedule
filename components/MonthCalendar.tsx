@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
+import dynamic from "next/dynamic";
 import {
   format,
   startOfWeek,
@@ -15,6 +16,7 @@ import {
   parseISO,
   addMonths,
   subMonths,
+  addDays,
 } from "date-fns";
 import { ko } from "date-fns/locale";
 import { CalendarEvent, HabitSummaryMap } from "@/hooks/useCalendar";
@@ -26,7 +28,65 @@ import {
   getCategoryColorStyle,
   matchesCategoryKeywords,
 } from "@/types/category";
-import QuotesModal from "./QuotesModal";
+
+const QuotesModal = dynamic(() => import("./QuotesModal"), { ssr: false });
+const EMPTY_EVENTS: CalendarEvent[] = [];
+
+function indexEventsByDate(
+  eventList: CalendarEvent[],
+  rangeStart: Date,
+  rangeEnd: Date
+): Map<string, CalendarEvent[]> {
+  const map = new Map<string, CalendarEvent[]>();
+  const startLimit = startOfDay(rangeStart);
+  const endLimit = startOfDay(rangeEnd);
+
+  for (const e of eventList) {
+    let firstDay: Date;
+    let lastDay: Date;
+
+    if (e.start.date && e.end?.date) {
+      firstDay = startOfDay(parseISO(e.start.date));
+      lastDay = addDays(startOfDay(parseISO(e.end.date)), -1);
+    } else if (e.start.dateTime && e.end?.dateTime) {
+      const start = parseISO(e.start.dateTime);
+      const end = parseISO(e.end.dateTime);
+      firstDay = startOfDay(start);
+      lastDay =
+        start.getTime() === end.getTime()
+          ? firstDay
+          : startOfDay(new Date(end.getTime() - 1));
+    } else if (e.start.dateTime) {
+      firstDay = startOfDay(parseISO(e.start.dateTime));
+      lastDay = firstDay;
+    } else if (e.start.date) {
+      firstDay = startOfDay(parseISO(e.start.date));
+      lastDay = firstDay;
+    } else {
+      continue;
+    }
+
+    if (Number.isNaN(firstDay.getTime()) || Number.isNaN(lastDay.getTime())) {
+      continue;
+    }
+
+    const clampedStart = firstDay < startLimit ? startLimit : firstDay;
+    const clampedEnd = lastDay > endLimit ? endLimit : lastDay;
+    if (clampedStart > clampedEnd) continue;
+
+    for (let cur = clampedStart; cur <= clampedEnd; cur = addDays(cur, 1)) {
+      const key = format(cur, "yyyy-MM-dd");
+      const bucket = map.get(key);
+      if (bucket) {
+        bucket.push(e);
+      } else {
+        map.set(key, [e]);
+      }
+    }
+  }
+
+  return map;
+}
 
 interface MonthCalendarProps {
   currentDate: Date;
@@ -173,8 +233,6 @@ export default function MonthCalendar({
   const eventFontSizeClass = fontSize === "sm" ? "text-[9px]" : fontSize === "lg" ? "text-[12px]" : "text-[11px]";
   const maxEventsCount = fontSize === "sm" ? 5 : 4;
 
-  const prevMonth = subMonths(currentDate, 1);
-  const nextMonth = addMonths(currentDate, 1);
   const titleText = format(currentDate, "yyyy년 M월", { locale: ko });
   const currentYearMonthKey = format(currentDate, "yyyy-MM");
 
@@ -201,42 +259,76 @@ export default function MonthCalendar({
 
   const today = startOfDay(new Date());
 
-  // Extract holidays separately
-  const holidays = events.filter(e => e.isHoliday);
+  const {
+    prevMonthStart,
+    currentMonthStart,
+    nextMonthStart,
+    days,
+    startDate,
+    endDate,
+  } = useMemo(() => {
+    const [yrStr, moStr] = currentYearMonthKey.split("-");
+    const baseDate = new Date(Number(yrStr), Number(moStr) - 1, 1);
+    const pMonth = subMonths(baseDate, 1);
+    const nMonth = addMonths(baseDate, 1);
+    const pStart = startOfDay(startOfMonth(pMonth));
+    const cStart = startOfDay(startOfMonth(baseDate));
+    const nStart = startOfDay(startOfMonth(nMonth));
+    const nEnd = startOfDay(endOfMonth(nMonth));
+    const gStart = startOfWeek(pStart);
+    const gEnd = endOfWeek(nEnd);
+    return {
+      prevMonthStart: pStart,
+      currentMonthStart: cStart,
+      nextMonthStart: nStart,
+      startDate: gStart,
+      endDate: gEnd,
+      days: eachDayOfInterval({ start: gStart, end: gEnd }),
+    };
+  }, [currentYearMonthKey]);
 
-  const activeCategory = categories.find(c => c.id === selectedCategory) || null;
+  const activeCategory = useMemo(
+    () => categories.find((c) => c.id === selectedCategory) || null,
+    [categories, selectedCategory]
+  );
 
-  // Filter regular events based on selected category
-  const filteredEvents = events.filter((event) => {
-    if (event.isHoliday) return false;
-    if (selectedCategory === ALL_CATEGORY_ID || !activeCategory) return true;
+  const holidaysByDate = useMemo(() => {
+    const holidays = events.filter((e) => e.isHoliday);
+    return indexEventsByDate(holidays, startDate, endDate);
+  }, [events, startDate, endDate]);
 
-    if (activeCategory.kind === "starred") {
-      return event.calendarId === starredCalendarId;
-    }
-
-    const textToSearch = (event.summary || "") + " " + (event.description || "");
-    return matchesCategoryKeywords(textToSearch, activeCategory);
-  });
+  const eventsByDate = useMemo(() => {
+    const filteredEvents = events.filter((event) => {
+      if (event.isHoliday) return false;
+      if (selectedCategory === ALL_CATEGORY_ID || !activeCategory) return true;
+      if (activeCategory.kind === "starred") {
+        return event.calendarId === starredCalendarId;
+      }
+      const textToSearch = (event.summary || "") + " " + (event.description || "");
+      return matchesCategoryKeywords(textToSearch, activeCategory);
+    });
+    return indexEventsByDate(filteredEvents, startDate, endDate);
+  }, [events, selectedCategory, activeCategory, starredCalendarId, startDate, endDate]);
 
   // Pre-compute keyword badge lookup and inline regex (longest keywords first)
-  const keywordBadgeMap = new Map<string, string>();
-  for (const cat of keywordCategories) {
-    const badgeClass = getCategoryColorStyle(cat.color).inlineBadge;
-    for (const kw of cat.keywords) {
-      const lower = kw.trim().toLowerCase();
-      if (lower && !keywordBadgeMap.has(lower)) {
-        keywordBadgeMap.set(lower, badgeClass);
+  const { keywordBadgeMap, inlineKeywordRegex } = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const cat of keywordCategories) {
+      const badgeClass = getCategoryColorStyle(cat.color).inlineBadge;
+      for (const kw of cat.keywords) {
+        const lower = kw.trim().toLowerCase();
+        if (lower && !map.has(lower)) {
+          map.set(lower, badgeClass);
+        }
       }
     }
-  }
-  const sortedInlineKeywords = Array.from(keywordBadgeMap.keys()).sort(
-    (a, b) => b.length - a.length
-  );
-  const inlineKeywordRegex =
-    sortedInlineKeywords.length > 0
-      ? new RegExp(`(${sortedInlineKeywords.map(escapeRegExp).join("|")})`, "gi")
-      : null;
+    const sorted = Array.from(map.keys()).sort((a, b) => b.length - a.length);
+    const regex =
+      sorted.length > 0
+        ? new RegExp(`(${sorted.map(escapeRegExp).join("|")})`, "gi")
+        : null;
+    return { keywordBadgeMap: map, inlineKeywordRegex: regex };
+  }, [keywordCategories]);
 
   return (
     <section className="flex-1 flex flex-col min-h-0">
@@ -298,20 +390,13 @@ export default function MonthCalendar({
           <div className="flex flex-col">
             <div className="grid grid-cols-7 auto-rows-[calc((100cqh-28px)/5)]">
               {(() => {
-                const prevMonthStart = startOfDay(startOfMonth(prevMonth));
-                const currentMonthStart = startOfDay(startOfMonth(currentDate));
-                const nextMonthEnd = startOfDay(endOfMonth(nextMonth));
-
-                const startDate = startOfWeek(prevMonthStart);
-                const endDate = endOfWeek(nextMonthEnd);
-                const days = eachDayOfInterval({ start: startDate, end: endDate });
-
                 const isInRange = (d: Date) =>
                   isSameMonth(d, prevMonthStart) ||
                   isSameMonth(d, currentMonthStart) ||
-                  isSameMonth(d, nextMonth);
+                  isSameMonth(d, nextMonthStart);
 
                 return days.map((day, idx) => {
+                  const dateKey = format(day, "yyyy-MM-dd");
                   const isSelected = selectedDate ? isSameDay(day, selectedDate) : false;
                   const isInDisplayRange = isInRange(day);
                   const isCurrentMonthFirstDay = isSameDay(day, currentMonthStart);
@@ -320,35 +405,12 @@ export default function MonthCalendar({
                   const isWeekend = idx % 7 === 0 || idx % 7 === 6;
                   const displayDayFormat = day.getDate() === 1 ? "M.d" : "d";
 
-                  const isEventOnDay = (e: CalendarEvent, targetDay: Date) => {
-                    if (e.start.date && e.end?.date) {
-                      const start = parseISO(e.start.date);
-                      const end = parseISO(e.end.date);
-                      return targetDay.getTime() >= start.getTime() && targetDay.getTime() < end.getTime();
-                    } else if (e.start.dateTime && e.end?.dateTime) {
-                      const start = parseISO(e.start.dateTime);
-                      const end = parseISO(e.end.dateTime);
-                      const targetTime = targetDay.getTime();
-                      const startTime = startOfDay(start).getTime();
-                      const endTimeObj = end.getTime();
-                      if (start.getTime() === endTimeObj) return targetTime === startTime;
-                      const lastInclusiveDay = startOfDay(new Date(endTimeObj - 1)).getTime();
-                      return targetTime >= startTime && targetTime <= lastInclusiveDay;
-                    } else if (e.start.dateTime) {
-                      return isSameDay(parseISO(e.start.dateTime), targetDay);
-                    } else if (e.start.date) {
-                      return isSameDay(parseISO(e.start.date), targetDay);
-                    }
-                    return false;
-                  };
-
-                  // Check if there are holidays on this day
-                  const dayHolidays = holidays.filter(e => isEventOnDay(e, day));
+                  // O(1) lookups from pre-indexed date maps
+                  const dayHolidays = holidaysByDate.get(dateKey) ?? EMPTY_EVENTS;
                   const isHoliday = dayHolidays.length > 0;
                   const isRedDay = idx % 7 === 0 || isHoliday;
 
-                  // Check if there are regular events on this day
-                  const dayEvents = filteredEvents.filter(e => isEventOnDay(e, day));
+                  const dayEvents = eventsByDate.get(dateKey) ?? EMPTY_EVENTS;
 
                   // 카테고리 분류 및 제목 추출
                   const displayItems: Array<{ id: string; text: string; isOther: boolean; firstColor: string; priority: number; event?: typeof dayEvents[number] }> = [];
@@ -459,7 +521,6 @@ export default function MonthCalendar({
                   const todayBorderB = thickBottom ? 'border-b-2' : 'border-b';
                   const borderStyle = isTodayDay ? `${todayBorderR} ${todayBorderB} border-primary z-20` : borderClasses;
 
-                  const dateKey = format(day, "yyyy-MM-dd");
                   const habitStat = habitSummary?.[dateKey];
                   
                   let iconBorderStyle: BorderStyle = "solid";
@@ -557,7 +618,9 @@ export default function MonthCalendar({
           </div>
         </div>
       </div>
-      <QuotesModal isOpen={isQuotesOpen} onClose={() => setIsQuotesOpen(false)} />
+      {isQuotesOpen && (
+        <QuotesModal isOpen={isQuotesOpen} onClose={() => setIsQuotesOpen(false)} />
+      )}
     </section>
   );
 }

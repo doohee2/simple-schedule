@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Be_Vietnam_Pro } from "next/font/google";
-import Script from "next/script";
 import "./globals.css";
 import Providers from "./providers";
 
@@ -53,7 +52,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:FILL@0..1&icon_names=account_circle,add,arrow_back,arrow_downward,arrow_upward,cake,calendar_month,calendar_today,check,check_box,check_circle,chevron_left,chevron_right,close,cloud_off,computer,dark_mode,date_range,delete,directions_car,directions_run,edit,edit_note,error,event,event_busy,event_note,event_repeat,favorite,fitness_center,flight_takeoff,groups,home,light_mode,lightbulb,local_cafe,lock,login,logout,lunch_dining,medical_services,menu_book,payments,person_add,pets,progress_activity,ramen_dining,refresh,restaurant,save,school,search,settings,settings_ethernet,shopping_bag,sports_bar,star,sync,sync_problem,train,tune,update,view_column,volume_up,warning,work&display=block"
           rel="stylesheet"
         />
         <meta name="theme-color" content="#f8f9fa" media="(prefers-color-scheme: light)" />

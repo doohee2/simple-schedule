@@ -252,7 +252,7 @@ simple-schedule/
 
 ---
 
-## 6. 주요 기능 및 수정 히스토리 (Changelog: Updates 1 ~ 31)
+## 6. 주요 기능 및 수정 히스토리 (Changelog: Updates 1 ~ 32)
 
 1. **상태 분기 처리 (조회 모드 vs 추가 모드)**: '전체 조회' 카테고리에서 날짜 탭 시 추가 폼 대신 일정 목록(조회 모드)을 우선 표시하고 상호 전환 버튼 제공.
 2. **대한민국 공휴일 연동 및 주말 강조**: 구글 대한민국 휴일 캘린더 병렬 패치, 일요일/공휴일 빨간색 표시 및 공휴일 명칭 표기.
@@ -285,6 +285,7 @@ simple-schedule/
 29. **카테고리 아이콘 24종 확장 및 노션 데이터베이스 속성(날짜/상태/메모/체크리스트) 관리 기능**: `CATEGORY_PRESET_ICONS`를 기존 16종 호환성을 유지한 채 24종(6열 그리드)으로 확장. 아울러 `/api/notion/database` (`GET`/`PATCH`) 라우트와 `NotionSettingsPanel` 내 `데이터베이스 항목 관리` UI를 신설하여 빈 DB에서도 날짜(`date`), 상태(`select`: 시작 전/진행 중/완료), 메모(`rich_text`) 및 체크리스트(`checkbox`) 컬럼을 안전하게 조회·추가·이름 변경할 수 있도록 지원(삭제 제외, 변경 시 `notion-habits-summary` 캐시 즉시 무효화).
 30. **3개월 연속 스크롤 캘린더 확장 및 이번 달 자동 스크롤 포커스**: 기존 2달 그리드를 **전달·이번 달·다음 달 3개월 연속 그리드**로 확장하고 Google Calendar(`maxResults=1000`) 및 Notion 습관 요약(`has_more`/`next_cursor` 페이지네이션 루프) 조회 범위를 3개월로 보강. 전달↔이번 달 및 이번 달↔다음 달 2곳의 월 경계선(`border-2`)을 동적 렌더링하며, 초기 진입·기준 월 변경·연/월 또는 '전체' 복귀 시 `getBoundingClientRect()` 기반 상대 좌표 계산으로 `sticky` 요일 헤더 바로 아래 이번 달 시작 주로 자동 스크롤되도록 개선.
 31. **오프라인 앱 재실행(Cold Start) 복원력 및 네트워크 감지 통합 고도화**: 경량 `NetworkOnly` `/api/health` 라우트와 `app/sw.ts` 타임아웃 단축(2초), 단일 `NetworkStatusProvider` + TanStack Query `onlineManager` 연동(좀비 Wi-Fi 복구 시 자동 세션·쿼리 재동기화), `offlineCache.ts` 및 `useEffectiveUser` 기반 세션 메타·3개월 일정·캘린더 목록·노션 요약 로컬 스냅샷 폴백(월 전환 후 오프라인 재실행 시에도 즉시 조회 가능, 수동 로그아웃 시 일괄 삭제), `selectedCalendars` 동기 복원, `BottomSheet` 초기 `"view"` 모드 및 `NotionHabitChecklist` 반응형 오프라인 가드를 구축. (추가로 `SettingsModal` 3번째 탭 `'캘린더 설정'` 및 일정 작성 드롭다운의 커스텀 키워드 전체 연동도 반영)
+32. **최초 앱 로딩 속도 및 번들 종합 최적화**: ① `Material Symbols` 폰트를 실제 사용 66종 서브셋(`icon_names`) + 단일 굵기로 축소(`layout.tsx`), ② 세션 확인(`status === "loading"`) 중에도 `isOptimisticSession`으로 로컬 스냅샷을 0ms 선표시(`useEffectiveUser`, `useCalendar`), ③ `lunar-javascript`(299KB)를 브라우저 내장 `Intl.DateTimeFormat("en-u-ca-chinese")`로 대체하고 4개 모달/패널(`SettingsModal`, `CalendarSelectorSheet`, `NotionHabitChecklist`, `QuotesModal`)을 `next/dynamic` 지연 로딩 전환, ④ `/api/notion/habits/summary` DB 스키마+`"날짜"` 쿼리 병렬 실행 및 `useCalendarList` `staleTime` 30분 연장·명언 번역 탭 시 지연 호출, ⑤ `MonthCalendar` 날짜별 `Map` `useMemo` `O(1)` 인덱싱 적용.
 
 ---
 

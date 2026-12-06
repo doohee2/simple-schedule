@@ -3,8 +3,12 @@
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useTheme } from "next-themes";
 import { useEffect, useState, useRef } from "react";
+import dynamic from "next/dynamic";
 import { HELP_MESSAGE, APP_VERSION } from "@/config";
-import SettingsModal from "./SettingsModal";
+
+const SettingsModal = dynamic(() => import("./SettingsModal"), {
+  ssr: false,
+});
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { useEffectiveUser } from "@/hooks/useEffectiveUser";
 import { resetFatalSessionError } from "@/lib/fetchWithSessionRetry";
@@ -230,11 +234,13 @@ export default function Header() {
       )}
 
       {/* Unified Settings Modal */}
-      <SettingsModal 
-        isOpen={isSettingsModalOpen} 
-        onClose={() => setIsSettingsModalOpen(false)} 
-        isOffline={!isOnline}
-      />
+      {isSettingsModalOpen && (
+        <SettingsModal
+          isOpen={isSettingsModalOpen}
+          onClose={() => setIsSettingsModalOpen(false)}
+          isOffline={!isOnline}
+        />
+      )}
 
       {/* Session Expired In-App Modal */}
       {isSessionExpiredOpen && (

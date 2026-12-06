@@ -42,13 +42,14 @@ export interface CalendarListEntry {
 export const useCalendarList = () => {
   const { email, isAuthenticated, hasEffectiveSession } = useEffectiveUser();
   const isOnline = useNetworkStatus();
+  const cached = email ? loadOfflineCalendarList(email) : null;
 
-  return useQuery({
+  const query = useQuery({
     queryKey: ["calendar-list", email],
     queryFn: async () => {
-      const cached = email ? loadOfflineCalendarList(email) : null;
+      const localCached = email ? loadOfflineCalendarList(email) : null;
       if (!isOnline || !isAuthenticated) {
-        return cached ?? [];
+        return localCached ?? [];
       }
 
       try {
@@ -57,7 +58,7 @@ export const useCalendarList = () => {
           if (res.status === 401) {
             throw new Error("Unauthorized");
           }
-          if (cached) return cached;
+          if (localCached) return localCached;
           throw new Error("Failed to fetch calendars");
         }
         const data = await res.json();
@@ -67,17 +68,24 @@ export const useCalendarList = () => {
         }
         return items;
       } catch (err) {
-        if (cached && typeof window !== "undefined" && !navigator.onLine) {
-          return cached;
+        if (localCached && typeof window !== "undefined" && !navigator.onLine) {
+          return localCached;
         }
         throw err;
       }
     },
     placeholderData: () =>
       email ? loadOfflineCalendarList(email) ?? undefined : undefined,
-    enabled: hasEffectiveSession && Boolean(email),
+    enabled:
+      (isAuthenticated || (!isOnline && hasEffectiveSession)) && Boolean(email),
+    staleTime: 1000 * 60 * 30,
     retry: false,
   });
+
+  return {
+    ...query,
+    data: query.data ?? cached ?? undefined,
+  };
 };
 
 export const useCalendarEvents = (
@@ -88,13 +96,14 @@ export const useCalendarEvents = (
 ) => {
   const { email, isAuthenticated, hasEffectiveSession } = useEffectiveUser();
   const isOnline = useNetworkStatus();
+  const cached = email ? loadOfflineEvents(email)?.items : undefined;
 
-  return useQuery({
+  const query = useQuery({
     queryKey: ["calendar-events", email, timeMin, timeMax, calendarIds],
     queryFn: async () => {
-      const cached = email ? loadOfflineEvents(email) : null;
+      const localCached = email ? loadOfflineEvents(email) : null;
       if (!isOnline || !isAuthenticated) {
-        return cached?.items ?? [];
+        return localCached?.items ?? [];
       }
 
       let url = "/api/calendar";
@@ -114,7 +123,7 @@ export const useCalendarEvents = (
           if (res.status === 401) {
             throw new Error("Unauthorized");
           }
-          if (cached) return cached.items;
+          if (localCached) return localCached.items;
           throw new Error("Failed to fetch events");
         }
         const data = await res.json();
@@ -129,17 +138,25 @@ export const useCalendarEvents = (
         }
         return items;
       } catch (err) {
-        if (cached && typeof window !== "undefined" && !navigator.onLine) {
-          return cached.items;
+        if (localCached && typeof window !== "undefined" && !navigator.onLine) {
+          return localCached.items;
         }
         throw err;
       }
     },
     placeholderData: () =>
       email ? loadOfflineEvents(email)?.items : undefined,
-    enabled: hasEffectiveSession && Boolean(email) && enabledOverride,
+    enabled:
+      (isAuthenticated || (!isOnline && hasEffectiveSession)) &&
+      Boolean(email) &&
+      enabledOverride,
     retry: false,
   });
+
+  return {
+    ...query,
+    data: query.data ?? cached,
+  };
 };
 
 export const useAddCalendarEvent = () => {
@@ -290,14 +307,15 @@ export type HabitSummaryMap = Record<string, HabitSummary>;
 export const useNotionHabitSummary = (start?: string, end?: string) => {
   const { email, isAuthenticated, hasEffectiveSession } = useEffectiveUser();
   const isOnline = useNetworkStatus();
+  const cached = email ? loadOfflineHabitSummary(email)?.summary : undefined;
 
-  return useQuery({
+  const query = useQuery({
     queryKey: ["notion-habits-summary", email, start, end],
     queryFn: async () => {
-      const cached = email ? loadOfflineHabitSummary(email) : null;
-      if (!start || !end) return cached?.summary ?? {};
+      const localCached = email ? loadOfflineHabitSummary(email) : null;
+      if (!start || !end) return localCached?.summary ?? {};
       if (!isOnline || !isAuthenticated) {
-        return cached?.summary ?? {};
+        return localCached?.summary ?? {};
       }
 
       try {
@@ -305,7 +323,7 @@ export const useNotionHabitSummary = (start?: string, end?: string) => {
           `/api/notion/habits/summary?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`
         );
         if (!res.ok) {
-          if (cached) return cached.summary;
+          if (localCached) return localCached.summary;
           throw new Error("Failed to fetch habit summary");
         }
         const data = await res.json();
@@ -315,8 +333,8 @@ export const useNotionHabitSummary = (start?: string, end?: string) => {
         }
         return summary;
       } catch (err) {
-        if (cached && typeof window !== "undefined" && !navigator.onLine) {
-          return cached.summary;
+        if (localCached && typeof window !== "undefined" && !navigator.onLine) {
+          return localCached.summary;
         }
         throw err;
       }
@@ -324,8 +342,16 @@ export const useNotionHabitSummary = (start?: string, end?: string) => {
     placeholderData: () =>
       email ? loadOfflineHabitSummary(email)?.summary : undefined,
     enabled:
-      hasEffectiveSession && Boolean(email) && Boolean(start) && Boolean(end),
+      (isAuthenticated || (!isOnline && hasEffectiveSession)) &&
+      Boolean(email) &&
+      Boolean(start) &&
+      Boolean(end),
     staleTime: 1000 * 60 * 5,
     retry: false,
   });
+
+  return {
+    ...query,
+    data: query.data ?? cached,
+  };
 };

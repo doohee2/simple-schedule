@@ -1,12 +1,17 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import { format, addMonths, subMonths, startOfMonth, endOfMonth } from "date-fns";
 import { useCalendarEvents, useCalendarList, useNotionHabitSummary } from "@/hooks/useCalendar";
 import FilterCategories from "./FilterCategories";
 import MonthCalendar from "./MonthCalendar";
 import BottomSheet from "./BottomSheet";
-import CalendarSelectorSheet from "./CalendarSelectorSheet";
+
+const CalendarSelectorSheet = dynamic(
+  () => import("./CalendarSelectorSheet"),
+  { ssr: false }
+);
 import { APP_VERSION } from "@/config";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { useCategories } from "@/hooks/useCategories";
@@ -255,14 +260,16 @@ export default function CalendarContainer() {
           isAuthenticated={hasEffectiveSession}
         />
 
-        <CalendarSelectorSheet
-          isOpen={isCalendarSelectorOpen}
-          onClose={() => setIsCalendarSelectorOpen(false)}
-          selectedCalendars={selectedCalendars}
-          onToggleCalendar={handleToggleCalendar}
-          starredCalendarId={starredCalendarId}
-          onToggleStar={handleToggleStarredCalendar}
-        />
+        {isCalendarSelectorOpen && (
+          <CalendarSelectorSheet
+            isOpen={isCalendarSelectorOpen}
+            onClose={() => setIsCalendarSelectorOpen(false)}
+            selectedCalendars={selectedCalendars}
+            onToggleCalendar={handleToggleCalendar}
+            starredCalendarId={starredCalendarId}
+            onToggleStar={handleToggleStarredCalendar}
+          />
+        )}
       </div>
     </>
   );

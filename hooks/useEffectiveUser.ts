@@ -43,26 +43,30 @@ export function useEffectiveUser() {
     }
   }, [status, session?.user?.email, session?.user?.name, session?.user?.image]);
 
-  const isAuthenticated = status === "authenticated" && Boolean(session?.user?.email);
+  const isAuthenticated =
+    status === "authenticated" && Boolean(session?.user?.email);
   const isOfflineAuthenticated =
     !isOnline && !isAuthenticated && Boolean(offlineSession?.email);
-  const hasEffectiveSession = isAuthenticated || isOfflineAuthenticated;
+  const isOptimisticSession =
+    status === "loading" && !isAuthenticated && Boolean(offlineSession?.email);
+  const hasEffectiveSession =
+    isAuthenticated || isOfflineAuthenticated || isOptimisticSession;
 
   const email = isAuthenticated
     ? session?.user?.email ?? null
-    : isOfflineAuthenticated
+    : isOfflineAuthenticated || isOptimisticSession
       ? offlineSession?.email ?? null
       : null;
 
   const name = isAuthenticated
     ? session?.user?.name ?? null
-    : isOfflineAuthenticated
+    : isOfflineAuthenticated || isOptimisticSession
       ? offlineSession?.name ?? null
       : null;
 
   const image = isAuthenticated
     ? session?.user?.image ?? null
-    : isOfflineAuthenticated
+    : isOfflineAuthenticated || isOptimisticSession
       ? offlineSession?.image ?? null
       : null;
 
@@ -72,6 +76,7 @@ export function useEffectiveUser() {
     image,
     isAuthenticated,
     isOfflineAuthenticated,
+    isOptimisticSession,
     hasEffectiveSession,
   };
 }

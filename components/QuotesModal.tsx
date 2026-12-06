@@ -138,7 +138,7 @@ export default function QuotesModal({ isOpen, onClose }: QuotesModalProps) {
     queryKey: ["daily-translate", quoteData?.en],
     queryFn: () => fetchTranslation(quoteData!.en),
     staleTime: Infinity,
-    enabled: !!quoteData?.en,
+    enabled: !!quoteData?.en && showTranslation,
   });
 
   useEffect(() => {
