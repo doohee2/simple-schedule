@@ -6,10 +6,13 @@ import { useEffect, useState, useRef } from "react";
 import { HELP_MESSAGE, APP_VERSION } from "@/config";
 import SettingsModal from "./SettingsModal";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import { useEffectiveUser } from "@/hooks/useEffectiveUser";
 import { resetFatalSessionError } from "@/lib/fetchWithSessionRetry";
+import { purgeAllOfflineSnapshots } from "@/lib/offlineCache";
 
 export default function Header() {
   const { data: session } = useSession();
+  const { image: effectiveImage, hasEffectiveSession } = useEffectiveUser();
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
@@ -25,11 +28,12 @@ export default function Header() {
 
   useEffect(() => {
     setImgError(false);
-  }, [session?.user?.image]);
+  }, [effectiveImage]);
 
-  // 사용자가 헤더의 프로필 아이콘을 직접 눌러 자발적으로 로그아웃할 때만 PWA 캐시 삭제
+  // 사용자가 헤더의 프로필 아이콘을 직접 눌러 자발적으로 로그아웃할 때만 PWA 캐시 및 로컬 스냅샷 삭제
   const handleManualSignOut = async () => {
     resetFatalSessionError();
+    purgeAllOfflineSnapshots();
     try {
       if (typeof window !== "undefined" && "caches" in window) {
         const cacheNames = await window.caches.keys();
@@ -104,7 +108,7 @@ export default function Header() {
             {mounted && resolvedTheme === "dark" ? "light_mode" : "dark_mode"}
           </span>
         </button>
-        {session ? (
+        {hasEffectiveSession ? (
           <div className="flex items-center gap-0 sm:gap-0.5">
             <button 
               onClick={() => window.dispatchEvent(new Event("openCalendarSelector"))}
@@ -125,11 +129,11 @@ export default function Header() {
               title="로그아웃"
               className="hover:opacity-80 transition-opacity active:scale-95 flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 relative group ml-0.5"
             >
-              {session.user?.image && !imgError ? (
+              {effectiveImage && !imgError ? (
                 <div className="relative w-6 h-6 sm:w-7 sm:h-7 rounded-full overflow-hidden border border-primary/20">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img 
-                    src={session.user.image} 
+                    src={effectiveImage} 
                     alt="Profile" 
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover" 

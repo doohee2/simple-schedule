@@ -2,8 +2,9 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSession } from "next-auth/react";
 import { fetchWithSessionRetry } from "@/lib/fetchWithSessionRetry";
+import { useEffectiveUser } from "@/hooks/useEffectiveUser";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import {
   CustomCategory,
   DEFAULT_CATEGORIES,
@@ -64,9 +65,9 @@ function writeCachedCategories(
 }
 
 export function useCategories() {
-  const { data: session, status } = useSession();
+  const { email, isAuthenticated } = useEffectiveUser();
+  const isOnline = useNetworkStatus();
   const queryClient = useQueryClient();
-  const email = session?.user?.email || null;
   const storageKey = getStorageKey(email);
 
   const subscribe = useCallback((onStoreChange: () => void) => {
@@ -109,7 +110,7 @@ export function useCategories() {
       }
       return null;
     },
-    enabled: status === "authenticated",
+    enabled: isAuthenticated && isOnline,
     staleTime: 1000 * 60 * 5,
     retry: false,
   });
@@ -118,7 +119,7 @@ export function useCategories() {
     mutationFn: async (nextCategories: CustomCategory[]) => {
       const normalized = normalizeCategories(nextCategories);
 
-      if (status === "authenticated") {
+      if (isAuthenticated && isOnline) {
         const res = await fetchWithSessionRetry("/api/settings/categories", {
           method: "PUT",
           headers: {

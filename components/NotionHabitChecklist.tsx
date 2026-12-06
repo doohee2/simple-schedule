@@ -4,6 +4,9 @@ import { useEffect, useState, useRef } from "react";
 import { format } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
 import { HabitSummaryMap } from "@/hooks/useCalendar";
+import { useEffectiveUser } from "@/hooks/useEffectiveUser";
+import { loadOfflineHabitSummary } from "@/lib/offlineCache";
+import { fetchWithSessionRetry } from "@/lib/fetchWithSessionRetry";
 
 export type HabitPropertyValue = boolean | string | number | null | undefined;
 
@@ -20,6 +23,7 @@ interface NotionHabitChecklistProps {
   onBack?: () => void;
   isOffline?: boolean;
   onPageUrlChange?: (url: string | null) => void;
+  habitSummary?: HabitSummaryMap;
 }
 
 function AutoResizeTextarea({
@@ -67,8 +71,9 @@ function AutoResizeTextarea({
   );
 }
 
-export default function NotionHabitChecklist({ selectedDate, isOffline = false, onPageUrlChange }: NotionHabitChecklistProps) {
+export default function NotionHabitChecklist({ selectedDate, isOffline = false, onPageUrlChange, habitSummary }: NotionHabitChecklistProps) {
   const queryClient = useQueryClient();
+  const { email } = useEffectiveUser();
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
@@ -88,6 +93,22 @@ export default function NotionHabitChecklist({ selectedDate, isOffline = false, 
 
   const dateStr = selectedDate ? format(selectedDate, "yyyy-MM-dd") : format(new Date(), "yyyy-MM-dd");
 
+  const applySummaryEntry = (summaryData: HabitSummaryMap | undefined | null) => {
+    if (!summaryData) return false;
+    const daySummary = summaryData[dateStr];
+    if (daySummary?.data) {
+      setConfigured(daySummary.data.configured ?? true);
+      setFound(daySummary.data.found ?? true);
+      setMessage("");
+      setPageId(daySummary.data.pageId || null);
+      setPageUrl(daySummary.data.url || null);
+      setProperties((daySummary.data.properties as HabitProperty[]) || []);
+      setLoading(false);
+      return true;
+    }
+    return false;
+  };
+
   const fetchHabits = async (forceRefresh = false) => {
     setLoading(true);
     setErrorMsg(null);
@@ -95,38 +116,53 @@ export default function NotionHabitChecklist({ selectedDate, isOffline = false, 
     setHasChanges(false);
 
     if (!forceRefresh) {
+      // 1. Props로 전달된 최신 habitSummary 우선 확인 (오프라인 placeholderData 포함)
+      if (applySummaryEntry(habitSummary)) {
+        return;
+      }
+
+      // 2. React Query 캐시 내 3개월 구간 확인
       const cachedQueries = queryClient.getQueriesData<HabitSummaryMap>({ queryKey: ["notion-habits-summary"] });
       for (const [key, summaryData] of cachedQueries) {
         if (!summaryData) continue;
-        const start = key[1] as string;
-        const end = key[2] as string;
+        const start = key[2] as string;
+        const end = key[3] as string;
         if (typeof start === "string" && typeof end === "string" && dateStr >= start && dateStr <= end) {
-          const daySummary = summaryData[dateStr];
-          if (daySummary?.data) {
-            setConfigured(daySummary.data.configured ?? true);
-            setFound(daySummary.data.found ?? true);
-            setMessage("");
-            setPageId(daySummary.data.pageId || null);
-            setPageUrl(daySummary.data.url || null);
-            setProperties((daySummary.data.properties as HabitProperty[]) || []);
-            setLoading(false);
-            return;
-          } else {
-            setConfigured(true);
-            setFound(false);
-            setMessage(`해당 날짜(${dateStr})의 노션 습관 체크리스트 레코드가 없습니다. 노션 데이터베이스에 '${dateStr}' 날짜 레코드를 생성해 주세요.`);
-            setPageId(null);
-            setPageUrl(null);
-            setProperties([]);
-            setLoading(false);
+          if (applySummaryEntry(summaryData)) {
             return;
           }
+          setConfigured(true);
+          setFound(false);
+          setMessage(`해당 날짜(${dateStr})의 노션 습관 체크리스트 레코드가 없습니다. 노션 데이터베이스에 '${dateStr}' 날짜 레코드를 생성해 주세요.`);
+          setPageId(null);
+          setPageUrl(null);
+          setProperties([]);
+          setLoading(false);
+          return;
         }
+      }
+
+      // 3. 로컬 오프라인 스냅샷 직접 조회 (범위 밖 날짜나 초기 부팅 시)
+      const offlineSnapshot = email ? loadOfflineHabitSummary(email) : null;
+      if (offlineSnapshot && applySummaryEntry(offlineSnapshot.summary)) {
+        return;
       }
     }
 
+    // 오프라인 상태에서는 미캐시 개별 API 호출 차단 후 안내
+    if (isOffline) {
+      setConfigured(true);
+      setFound(false);
+      setMessage(`${dateStr} 날짜의 로컬에 저장된 체크리스트가 없습니다.`);
+      setPageId(null);
+      setPageUrl(null);
+      setProperties([]);
+      setLoading(false);
+      return;
+    }
+
     try {
-      const res = await fetch(`/api/notion/habits?date=${encodeURIComponent(dateStr)}`);
+      const res = await fetchWithSessionRetry(`/api/notion/habits?date=${encodeURIComponent(dateStr)}`);
       const data = await res.json();
 
       if (!res.ok) {
@@ -161,6 +197,16 @@ export default function NotionHabitChecklist({ selectedDate, isOffline = false, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateStr]);
 
+  useEffect(() => {
+    if (!hasChanges && habitSummary?.[dateStr]?.data) {
+      const timer = setTimeout(() => {
+        applySummaryEntry(habitSummary);
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [habitSummary, dateStr]);
+
   const handleValueChange = (index: number, newValue: HabitPropertyValue) => {
     if (isOffline) return;
     setProperties((prev) => {
@@ -180,7 +226,7 @@ export default function NotionHabitChecklist({ selectedDate, isOffline = false, 
     setSaveSuccess(false);
 
     try {
-      const res = await fetch("/api/notion/habits", {
+      const res = await fetchWithSessionRetry("/api/notion/habits", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -239,16 +285,18 @@ export default function NotionHabitChecklist({ selectedDate, isOffline = false, 
         <div className="flex flex-col gap-1 w-full px-2">
           <h4 className="font-bold text-on-surface text-sm">체크리스트가 없습니다</h4>
           <p className="text-xs text-on-surface-variant leading-relaxed break-keep w-full">
-            {`${dateStr} 날짜의 노션 레코드가 없습니다. 노션 데이터베이스에서 레코드를 생성해주세요.`}
+            {message || `${dateStr} 날짜의 노션 레코드가 없습니다. 노션 데이터베이스에서 레코드를 생성해주세요.`}
           </p>
         </div>
-        <button
-          onClick={() => fetchHabits(true)}
-          className="mt-1 px-4 py-2 bg-surface-variant text-on-surface-variant rounded-xl text-xs font-bold hover:opacity-80 transition-opacity flex items-center gap-1.5"
-        >
-          <span className="material-symbols-outlined text-[16px]">refresh</span>
-          다시 확인
-        </button>
+        {!isOffline && (
+          <button
+            onClick={() => fetchHabits(true)}
+            className="mt-1 px-4 py-2 bg-surface-variant text-on-surface-variant rounded-xl text-xs font-bold hover:opacity-80 transition-opacity flex items-center gap-1.5"
+          >
+            <span className="material-symbols-outlined text-[16px]">refresh</span>
+            다시 확인
+          </button>
+        )}
       </div>
     );
   }

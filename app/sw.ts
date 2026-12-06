@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import type { PrecacheEntry, SerwistGlobalConfig, RuntimeCaching } from "serwist";
-import { Serwist, CacheFirst, StaleWhileRevalidate, NetworkFirst, ExpirationPlugin, CacheableResponsePlugin } from "serwist";
+import { Serwist, CacheFirst, StaleWhileRevalidate, NetworkFirst, NetworkOnly, ExpirationPlugin, CacheableResponsePlugin } from "serwist";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -11,12 +11,17 @@ declare global {
 declare const self: ServiceWorkerGlobalScope;
 
 const runtimeCaching: RuntimeCaching[] = [
-  // 1. API 호출 (/api/*): NetworkFirst (5초 타임아웃)
+  // 0. 네트워크 생존 확인용 경량 엔드포인트 (/api/health): 항상 네트워크 직접 호출
+  {
+    matcher: ({ url }) => url.pathname === "/api/health",
+    handler: new NetworkOnly(),
+  },
+  // 1. API 호출 (/api/*): NetworkFirst (2초 타임아웃)
   {
     matcher: ({ url }) => url.pathname.startsWith("/api/"),
     handler: new NetworkFirst({
       cacheName: "api-cache",
-      networkTimeoutSeconds: 5,
+      networkTimeoutSeconds: 2,
       plugins: [
         new ExpirationPlugin({
           maxEntries: 64,

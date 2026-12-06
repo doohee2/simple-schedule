@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { useSession } from "next-auth/react";
+import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from "react";
 import { format, addMonths, subMonths, startOfMonth, endOfMonth } from "date-fns";
 import { useCalendarEvents, useCalendarList, useNotionHabitSummary } from "@/hooks/useCalendar";
 import FilterCategories from "./FilterCategories";
@@ -11,20 +10,52 @@ import CalendarSelectorSheet from "./CalendarSelectorSheet";
 import { APP_VERSION } from "@/config";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { useCategories } from "@/hooks/useCategories";
+import { useEffectiveUser } from "@/hooks/useEffectiveUser";
 import { ALL_CATEGORY_ID } from "@/types/category";
+
+const CALENDAR_PREFS_EVENT = "calendar_prefs_change";
+const DEFAULT_SELECTED_CALENDARS: string[] = ["primary"];
+const selectedCalCache = new Map<string, { raw: string | null; value: string[] }>();
+
+function readSelectedCalendars(email: string | null): string[] {
+  if (typeof window === "undefined" || !email) {
+    return DEFAULT_SELECTED_CALENDARS;
+  }
+  const key = `selectedCalendars_${email}`;
+  const raw = window.localStorage.getItem(key);
+  const cached = selectedCalCache.get(key);
+  if (cached && cached.raw === raw) {
+    return cached.value;
+  }
+  let value = DEFAULT_SELECTED_CALENDARS;
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        value = parsed;
+      }
+    } catch {
+      value = DEFAULT_SELECTED_CALENDARS;
+    }
+  }
+  selectedCalCache.set(key, { raw, value });
+  return value;
+}
+
+function readStarredCalendar(email: string | null): string | null {
+  if (typeof window === "undefined" || !email) return null;
+  return window.localStorage.getItem(`starredCalendar_${email}`);
+}
 
 export default function CalendarContainer() {
   const isOnline = useNetworkStatus();
+  const { email, hasEffectiveSession } = useEffectiveUser();
   const { visibleCategories, visibleKeywordCategories } = useCategories();
   const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORY_ID);
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
   const [scrollResetKey, setScrollResetKey] = useState(0);
-  
-  // State for selected calendars
-  const [selectedCalendars, setSelectedCalendars] = useState<string[]>(["primary"]);
-  const [starredCalendarId, setStarredCalendarId] = useState<string | null>(null);
   const [isCalendarSelectorOpen, setIsCalendarSelectorOpen] = useState(false);
   
   // Custom resize state
@@ -32,27 +63,29 @@ export default function CalendarContainer() {
   const [isDragging, setIsDragging] = useState(false);
   const startY = useRef(0);
   const currentOffset = useRef(0);
-  
-  const { data: session, status } = useSession();
 
-  // Load saved calendars when session is available
-  useEffect(() => {
-    if (session?.user?.email) {
-      const saved = localStorage.getItem(`selectedCalendars_${session.user.email}`);
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setTimeout(() => setSelectedCalendars(parsed), 0);
-          }
-          const savedStarred = localStorage.getItem(`starredCalendar_${session.user.email}`);
-          if (savedStarred) {
-            setTimeout(() => setStarredCalendarId(savedStarred), 0);
-          }
-        } catch {}
-      }
-    }
-  }, [session?.user?.email]);
+  const subscribePrefs = useCallback((onStoreChange: () => void) => {
+    if (typeof window === "undefined") return () => {};
+    const handleChange = () => onStoreChange();
+    window.addEventListener(CALENDAR_PREFS_EVENT, handleChange);
+    window.addEventListener("storage", handleChange);
+    return () => {
+      window.removeEventListener(CALENDAR_PREFS_EVENT, handleChange);
+      window.removeEventListener("storage", handleChange);
+    };
+  }, []);
+
+  const selectedCalendars = useSyncExternalStore(
+    subscribePrefs,
+    () => readSelectedCalendars(email),
+    () => DEFAULT_SELECTED_CALENDARS
+  );
+
+  const starredCalendarId = useSyncExternalStore(
+    subscribePrefs,
+    () => readStarredCalendar(email),
+    () => null
+  );
 
   const { data: calendars } = useCalendarList();
 
@@ -103,34 +136,33 @@ export default function CalendarContainer() {
   };
 
   const handleToggleCalendar = (calId: string) => {
-    setSelectedCalendars(prev => {
-      let next;
-      if (prev.includes(calId)) {
-        // Prevent deselecting if it's the only one left
-        if (prev.length === 1) return prev;
-        next = prev.filter(id => id !== calId);
-      } else {
-        next = [...prev, calId];
-      }
-      
-      // Save to localStorage using user's email as key
-      if (session?.user?.email) {
-        localStorage.setItem(`selectedCalendars_${session.user.email}`, JSON.stringify(next));
-      }
-      
-      return next;
-    });
+    const prev = readSelectedCalendars(email);
+    let next: string[];
+    if (prev.includes(calId)) {
+      if (prev.length === 1) return;
+      next = prev.filter((id) => id !== calId);
+    } else {
+      next = [...prev, calId];
+    }
+
+    if (email && typeof window !== "undefined") {
+      const key = `selectedCalendars_${email}`;
+      const serialized = JSON.stringify(next);
+      window.localStorage.setItem(key, serialized);
+      selectedCalCache.set(key, { raw: serialized, value: next });
+      window.dispatchEvent(new Event(CALENDAR_PREFS_EVENT));
+    }
   };
 
   const handleToggleStarredCalendar = (calendarId: string) => {
-    setStarredCalendarId(prev => {
-      const next = prev === calendarId ? null : calendarId;
-      if (session?.user?.email) {
-        if (next) localStorage.setItem(`starredCalendar_${session.user.email}`, next);
-        else localStorage.removeItem(`starredCalendar_${session.user.email}`);
-      }
-      return next;
-    });
+    const prev = readStarredCalendar(email);
+    const next = prev === calendarId ? null : calendarId;
+    if (email && typeof window !== "undefined") {
+      const key = `starredCalendar_${email}`;
+      if (next) window.localStorage.setItem(key, next);
+      else window.localStorage.removeItem(key);
+      window.dispatchEvent(new Event(CALENDAR_PREFS_EVENT));
+    }
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -218,8 +250,9 @@ export default function CalendarContainer() {
           categories={visibleCategories}
           keywordCategories={visibleKeywordCategories}
           calendars={calendars || []}
+          habitSummary={habitSummary}
           isOffline={!isOnline}
-          isAuthenticated={status === "authenticated"}
+          isAuthenticated={hasEffectiveSession}
         />
 
         <CalendarSelectorSheet

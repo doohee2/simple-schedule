@@ -5,7 +5,7 @@ import { format, parseISO, isSameDay, addDays, startOfDay } from "date-fns";
 import { ko } from "date-fns/locale";
 // @ts-ignore
 import { Lunar } from "lunar-javascript";
-import { useAddCalendarEvent, useUpdateCalendarEvent, useDeleteCalendarEvent, CalendarEvent, CalendarListEntry } from "@/hooks/useCalendar";
+import { useAddCalendarEvent, useUpdateCalendarEvent, useDeleteCalendarEvent, CalendarEvent, CalendarListEntry, HabitSummaryMap } from "@/hooks/useCalendar";
 import {
   ALL_CATEGORY_ID,
   CustomCategory,
@@ -29,6 +29,7 @@ interface BottomSheetProps {
   categories?: CustomCategory[];
   keywordCategories?: CustomCategory[];
   calendars?: CalendarListEntry[];
+  habitSummary?: HabitSummaryMap;
   isOffline?: boolean;
   isAuthenticated?: boolean;
 }
@@ -42,6 +43,7 @@ export default function BottomSheet({
   categories = DEFAULT_CATEGORIES,
   keywordCategories = DEFAULT_KEYWORD_CATEGORIES,
   calendars = [],
+  habitSummary,
   isOffline = false,
   isAuthenticated = false,
 }: BottomSheetProps) {
@@ -63,7 +65,7 @@ export default function BottomSheet({
     }
     return result;
   }, [isAuthenticated, keywordCategories]);
-  const [mode, setMode] = useState<"view" | "add" | "edit" | "habit">("add");
+  const [mode, setMode] = useState<"view" | "add" | "edit" | "habit">("view");
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [summary, setSummary] = useState("");
   const [description, setDescription] = useState("");
@@ -579,7 +581,7 @@ export default function BottomSheet({
           )}
 
           {mode === "habit" ? (
-            <NotionHabitChecklist selectedDate={selectedDate} onBack={() => setMode("view")} isOffline={isOffline} />
+            <NotionHabitChecklist selectedDate={selectedDate} onBack={() => setMode("view")} isOffline={isOffline} habitSummary={habitSummary} />
           ) : mode === "view" ? (
             <div className="flex flex-col gap-1 pb-4">
               {sortedEvents.map(event => {
