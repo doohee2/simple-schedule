@@ -33,7 +33,7 @@ export default function CalendarContainer() {
   const startY = useRef(0);
   const currentOffset = useRef(0);
   
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
 
   // Load saved calendars when session is available
   useEffect(() => {
@@ -219,6 +219,7 @@ export default function CalendarContainer() {
           keywordCategories={visibleKeywordCategories}
           calendars={calendars || []}
           isOffline={!isOnline}
+          isAuthenticated={status === "authenticated"}
         />
 
         <CalendarSelectorSheet

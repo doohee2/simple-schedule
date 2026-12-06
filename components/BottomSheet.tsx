@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { format, parseISO, isSameDay, addDays, startOfDay } from "date-fns";
 import { ko } from "date-fns/locale";
 // @ts-ignore
@@ -30,6 +30,7 @@ interface BottomSheetProps {
   keywordCategories?: CustomCategory[];
   calendars?: CalendarListEntry[];
   isOffline?: boolean;
+  isAuthenticated?: boolean;
 }
 
 export default function BottomSheet({
@@ -42,7 +43,26 @@ export default function BottomSheet({
   keywordCategories = DEFAULT_KEYWORD_CATEGORIES,
   calendars = [],
   isOffline = false,
+  isAuthenticated = false,
 }: BottomSheetProps) {
+  const selectableKeywords = useMemo(() => {
+    if (!isAuthenticated) {
+      return DEFAULT_KEYWORD_CATEGORIES.flatMap((cat) => cat.keywords);
+    }
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const cat of keywordCategories) {
+      for (const kw of cat.keywords) {
+        const trimmed = kw.trim();
+        if (!trimmed) continue;
+        const lower = trimmed.toLowerCase();
+        if (seen.has(lower)) continue;
+        seen.add(lower);
+        result.push(trimmed);
+      }
+    }
+    return result;
+  }, [isAuthenticated, keywordCategories]);
   const [mode, setMode] = useState<"view" | "add" | "edit" | "habit">("add");
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [summary, setSummary] = useState("");
@@ -636,7 +656,7 @@ export default function BottomSheet({
                   disabled={isReadOnly}
                   onChange={(e) => setSummary(e.target.value)}
                   className="w-full h-14 pl-12 pr-16 bg-surface dark:bg-[#25262B] border border-outline-variant font-body-md text-body-md text-on-surface placeholder:text-outline-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all rounded-none disabled:opacity-50"
-                  placeholder="약속 대상 및 내용 (예: 점심 가족)"
+                  placeholder={`약속 대상 및 내용 (예: ${selectableKeywords[0] || "점심"} 가족)`}
                   type="text"
                 />
                 <div className="absolute inset-y-0 right-1 flex items-center">
@@ -646,26 +666,37 @@ export default function BottomSheet({
                     onChange={(e) => {
                       const prefix = e.target.value;
                       if (!prefix) return;
-                      const knownPrefixes = new Set<string>();
+                      const knownSet = new Set<string>();
+                      for (const kw of selectableKeywords) {
+                        knownSet.add(kw.trim().toLowerCase());
+                      }
                       for (const cat of keywordCategories) {
-                        knownPrefixes.add(cat.label.trim().toLowerCase());
+                        const labelLower = cat.label.trim().toLowerCase();
+                        if (labelLower) knownSet.add(labelLower);
                         for (const kw of cat.keywords) {
-                          knownPrefixes.add(kw.trim().toLowerCase());
+                          const kwLower = kw.trim().toLowerCase();
+                          if (kwLower) knownSet.add(kwLower);
                         }
                       }
+                      const sortedKnownPrefixes = Array.from(knownSet).sort(
+                        (a, b) => b.length - a.length
+                      );
                       let newSummary = summary.trim();
-                      const firstWord = newSummary.split(" ")[0] || "";
-                      if (knownPrefixes.has(firstWord.toLowerCase())) {
-                        newSummary = newSummary.substring(firstWord.length).trim();
+                      const lowerSummary = newSummary.toLowerCase();
+                      const matchedPrefix = sortedKnownPrefixes.find(
+                        (p) => lowerSummary === p || lowerSummary.startsWith(`${p} `)
+                      );
+                      if (matchedPrefix) {
+                        newSummary = newSummary.substring(matchedPrefix.length).trim();
                       }
                       setSummary(newSummary ? `${prefix} ${newSummary}` : `${prefix} `);
                       e.target.value = ""; // Reset select after applying
                     }}
                   >
                     <option value="">...</option>
-                    {keywordCategories.map((cat) => (
-                      <option key={cat.id} value={getCategoryPrimaryPrefix(cat)}>
-                        {cat.label}
+                    {selectableKeywords.map((kw) => (
+                      <option key={kw} value={kw}>
+                        {kw}
                       </option>
                     ))}
                   </select>
