@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import { syncPrefetchForModeChange } from "@/lib/quotePrefetch";
 
 interface CalendarSettingsPanelProps {
   isActive: boolean;
@@ -13,6 +15,7 @@ export default function CalendarSettingsPanel({
   isActive,
   onClose,
 }: CalendarSettingsPanelProps) {
+  const isOnline = useNetworkStatus();
   const [fontSize, setFontSize] = useState<FontSizeOption>(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("calendar_font_size");
@@ -58,6 +61,7 @@ export default function CalendarSettingsPanel({
     if (typeof window !== "undefined") {
       localStorage.setItem("use_zen_quotes", val ? "true" : "false");
     }
+    syncPrefetchForModeChange({ useZenQuotes: val, useIdioms }, isOnline);
   };
 
   const handleToggleIdioms = (val: boolean) => {
@@ -66,6 +70,7 @@ export default function CalendarSettingsPanel({
     if (typeof window !== "undefined") {
       localStorage.setItem("use_idioms", val ? "true" : "false");
     }
+    syncPrefetchForModeChange({ useZenQuotes, useIdioms: val }, isOnline);
   };
 
   const handleToggleStartup = (val: boolean) => {

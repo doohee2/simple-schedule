@@ -167,17 +167,19 @@ simple-schedule/
 │   ├── NotionSettingsPanel.tsx         # 노션 토큰/DB_ID 설정 및 DB 속성(상태/메모/체크리스트) 관리 패널
 │   ├── CalendarSettingsPanel.tsx       # 캘린더 글자 크기(9/11/12px) 및 오늘의 인용구 표시 설정 패널
 │   ├── NotionHabitChecklist.tsx        # 노션 체크리스트 실시간 편집기 (AutoResizeTextarea 포함)
-│   └── QuotesModal.tsx                 # 매일의 명언 및 사자성어 듀얼 모드 모달 (TTS 발음 포함)
+│   └── QuotesModal.tsx                 # 매일의 명언 및 사자성어 듀얼 모드 모달 (0ms 프리페치 렌더링, TTS 발음 포함)
 │
 ├── hooks/
 │   ├── useCalendar.ts                  # 구글 캘린더 React Query 커스텀 훅 (오프라인 스냅샷 폴백 결합)
 │   ├── useCategories.ts                # 커스텀 카테고리 localStorage/React Query 양방향 동기화 훅
 │   ├── useEffectiveUser.ts             # 온라인 세션 + 오프라인 캐시 세션 통합 훅
-│   └── useNetworkStatus.ts             # 단일 NetworkStatusProvider Context 기반 온라인/오프라인 감지 훅
+│   ├── useNetworkStatus.ts             # 단일 NetworkStatusProvider Context 기반 온라인/오프라인 감지 훅
+│   └── usePrefetchedQuote.ts           # 오늘의 인용구 0ms 로컬 캐시 승격·새로고침·번역 상태 관리 훅
 │
 ├── lib/
 │   ├── fetchWithSessionRetry.ts        # 401 발생 시 세션 새로고침 후 1회 자동 재시도하는 Fetch 래퍼
-│   └── offlineCache.ts                 # 오프라인 재실행(Cold Start)용 세션/일정/노션 스냅샷 로컬 저장소 헬퍼
+│   ├── offlineCache.ts                 # 오프라인 재실행(Cold Start)용 세션/일정/노션 스냅샷 로컬 저장소 헬퍼
+│   └── quotePrefetch.ts                # 모달 언마운트와 독립된 인용구 사전 로딩(Prefetch)·중복 방지·스토리지 엔진
 │
 ├── public/
 │   ├── four_character_Chinese_idiom.csv # 한자 사자성어 데이터셋 (사자성어, 한글, 뜻, 훈음)
@@ -232,6 +234,7 @@ simple-schedule/
 ### 5.6 매일의 명언 및 사자성어 듀얼 인용구 시스템
 - **Gemini AI + 무료 구글 번역 Fallback 구조**: Gemini API 키가 등록되어 있으면 자연스러운 문어체(해라체/한다체) 한국어로 번역하고, 키가 없거나 할당량 초과 시 크롬 확장프로그램용 무료 구글 번역 엔드포인트(`client=dict-chrome-ex`) 및 User-Agent 헤더를 조합해 봇 차단 없이 안전하게 자동 전환되어 중단 없이 번역을 제공합니다.
 - **CSV 사자성어 파서**: `four_character_Chinese_idiom.csv`의 뜻이나 훈음에 콤마(`,`) 및 따옴표가 포함되어 있어도 데이터 유실 없이 안전하게 행을 파싱하는 전용 알고리즘을 구현했습니다.
+- **0ms 듀얼 슬롯 사전 로딩(Prefetch) 파이프라인 (`lib/quotePrefetch.ts`)**: `ss_current_quote`와 `ss_next_prefetched_quote` 2개 슬롯으로 분리하여 앱 진입 및 `[새로고침]` 시 미리 받아둔 다음 인용구를 API 대기 없이 0ms로 즉시 승격 렌더링하고, 모달 언마운트와 독립된 모듈 레벨 비동기 파이프라인이 유휴 시점(`800ms`)에 다음 인용구(영문 명언은 `/api/translate` 번역 포함)를 조용히 사전 로딩합니다. 오프라인(`!isOnline`) 또는 네트워크 실패 시에는 에러를 노출하지 않고 조용히 무시(Silent Fail)합니다.
 
 ### 5.7 클라이언트 LocalStorage 상태 키 명세
 
@@ -243,8 +246,9 @@ simple-schedule/
 | `notion_prefer_today` | `"true"` \| `"false"` | `"false"` | '전체 조회' 상태에서 오늘 날짜 클릭 시 노션 화면 우선 실행 |
 | `show_quotes_on_startup` | `"true"` \| `"false"` | `"true"` | 앱 접속 시 명언 모달 자동 팝업 여부 |
 | `use_zen_quotes` | `"true"` \| `"false"` | `"true"` | ZenQuotes 영문 명언 소스 사용 여부 |
-| `use_idioms` | `"true"` \| `"false"` | `"true"` | 한자 사자성어 소스 사용 여부 |
-| `last_quote_data` | JSON String | `{}` | 오프라인 환경에서 즉시 렌더링하기 위한 마지막 인용구 캐시 |
+| `use_idioms` | `"true"` \| `"false"` | `"false"` | 한자 사자성어 소스 사용 여부 |
+| `ss_current_quote` | JSON String | `null` | 현재 화면에 표시 중인 인용구 데이터 (ZenQuotes 번역 포함 또는 사자성어 통합 스키마) |
+| `ss_next_prefetched_quote` | JSON String | `null` | 다음 진입 또는 `[새로고침]` 시 0ms 즉시 렌더링하기 위해 백그라운드에서 사전 로딩한 인용구 1개 |
 | `offline_session_snapshot` | JSON String | `null` | 오프라인 앱 재실행 시 사용자 프로필(`email`/`name`/`image`) 즉시 복원용 스냅샷 (토큰 미저장) |
 | `offline_calendar_events_<email>` | JSON String | `null` | 계정별 최근 3개월 구글 캘린더 일정 오프라인 스냅샷 |
 | `offline_calendar_list_<email>` | JSON String | `null` | 계정별 구글 캘린더 목록 오프라인 스냅샷 |
@@ -252,7 +256,7 @@ simple-schedule/
 
 ---
 
-## 6. 주요 기능 및 수정 히스토리 (Changelog: Updates 1 ~ 32)
+## 6. 주요 기능 및 수정 히스토리 (Changelog: Updates 1 ~ 33)
 
 1. **상태 분기 처리 (조회 모드 vs 추가 모드)**: '전체 조회' 카테고리에서 날짜 탭 시 추가 폼 대신 일정 목록(조회 모드)을 우선 표시하고 상호 전환 버튼 제공.
 2. **대한민국 공휴일 연동 및 주말 강조**: 구글 대한민국 휴일 캘린더 병렬 패치, 일요일/공휴일 빨간색 표시 및 공휴일 명칭 표기.
@@ -286,6 +290,7 @@ simple-schedule/
 30. **3개월 연속 스크롤 캘린더 확장 및 이번 달 자동 스크롤 포커스**: 기존 2달 그리드를 **전달·이번 달·다음 달 3개월 연속 그리드**로 확장하고 Google Calendar(`maxResults=1000`) 및 Notion 습관 요약(`has_more`/`next_cursor` 페이지네이션 루프) 조회 범위를 3개월로 보강. 전달↔이번 달 및 이번 달↔다음 달 2곳의 월 경계선(`border-2`)을 동적 렌더링하며, 초기 진입·기준 월 변경·연/월 또는 '전체' 복귀 시 `getBoundingClientRect()` 기반 상대 좌표 계산으로 `sticky` 요일 헤더 바로 아래 이번 달 시작 주로 자동 스크롤되도록 개선.
 31. **오프라인 앱 재실행(Cold Start) 복원력 및 네트워크 감지 통합 고도화**: 경량 `NetworkOnly` `/api/health` 라우트와 `app/sw.ts` 타임아웃 단축(2초), 단일 `NetworkStatusProvider` + TanStack Query `onlineManager` 연동(좀비 Wi-Fi 복구 시 자동 세션·쿼리 재동기화), `offlineCache.ts` 및 `useEffectiveUser` 기반 세션 메타·3개월 일정·캘린더 목록·노션 요약 로컬 스냅샷 폴백(월 전환 후 오프라인 재실행 시에도 즉시 조회 가능, 수동 로그아웃 시 일괄 삭제), `selectedCalendars` 동기 복원, `BottomSheet` 초기 `"view"` 모드 및 `NotionHabitChecklist` 반응형 오프라인 가드를 구축. (추가로 `SettingsModal` 3번째 탭 `'캘린더 설정'` 및 일정 작성 드롭다운의 커스텀 키워드 전체 연동도 반영)
 32. **최초 앱 로딩 속도 및 번들 종합 최적화**: ① `Material Symbols` 폰트를 실제 사용 66종 서브셋(`icon_names`) + 단일 굵기로 축소(`layout.tsx`), ② 세션 확인(`status === "loading"`) 중에도 `isOptimisticSession`으로 로컬 스냅샷을 0ms 선표시(`useEffectiveUser`, `useCalendar`), ③ `lunar-javascript`(299KB)를 브라우저 내장 `Intl.DateTimeFormat("en-u-ca-chinese")`로 대체하고 4개 모달/패널(`SettingsModal`, `CalendarSelectorSheet`, `NotionHabitChecklist`, `QuotesModal`)을 `next/dynamic` 지연 로딩 전환, ④ `/api/notion/habits/summary` DB 스키마+`"날짜"` 쿼리 병렬 실행 및 `useCalendarList` `staleTime` 30분 연장·명언 번역 탭 시 지연 호출, ⑤ `MonthCalendar` 날짜별 `Map` `useMemo` `O(1)` 인덱싱 적용.
+33. **오늘의 인용구(`QuotesModal`) 사전 로딩(Prefetch) 및 로컬 캐시 전환 최적화**: 컴포넌트 생명주기와 분리된 모듈형 프리페치 엔진(`lib/quotePrefetch.ts`) 및 `hooks/usePrefetchedQuote.ts`를 신설하여 `ss_current_quote` / `ss_next_prefetched_quote` 듀얼 슬롯 통합 스키마를 구축. 앱 진입 및 `[새로고침]` 시 사전 로딩된 인용구를 0ms로 즉시 승격 렌더링(세션당 1회 자동 승격, 같은 세션 재오픈 시 현재 인용구 유지)하고, 모달 닫힘에도 중단되지 않는 백그라운드 리필·영문 명언 사전 번역(`ko` 포함)·연속 중복 방지·`QuotesModal`/`CalendarSettingsPanel` 모드 변경 동기화 및 오프라인 Silent Fail 방어를 적용.
 
 ---
 
