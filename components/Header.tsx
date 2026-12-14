@@ -9,7 +9,7 @@ import { HELP_MESSAGE, APP_VERSION } from "@/config";
 const SettingsModal = dynamic(() => import("./SettingsModal"), {
   ssr: false,
 });
-import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import { useNetworkStatus, useNetworkCheck } from "@/hooks/useNetworkStatus";
 import { useEffectiveUser } from "@/hooks/useEffectiveUser";
 import { resetFatalSessionError } from "@/lib/fetchWithSessionRetry";
 import { purgeAllOfflineSnapshots } from "@/lib/offlineCache";
@@ -24,6 +24,8 @@ export default function Header() {
   const [isSessionExpiredOpen, setIsSessionExpiredOpen] = useState(false);
   const [imgError, setImgError] = useState(false);
   const isOnline = useNetworkStatus();
+  const checkNetwork = useNetworkCheck();
+  const [isCheckingNetwork, setIsCheckingNetwork] = useState(false);
   const isHandlingExpiryRef = useRef(false);
 
   useEffect(() => {
@@ -73,6 +75,19 @@ export default function Header() {
     setTheme(resolvedTheme === "dark" ? "light" : "dark");
   };
 
+  const handleManualNetworkCheck = async () => {
+    if (isCheckingNetwork) return;
+    setIsCheckingNetwork(true);
+    try {
+      await Promise.all([
+        checkNetwork(),
+        new Promise((resolve) => setTimeout(resolve, 350)),
+      ]);
+    } finally {
+      setIsCheckingNetwork(false);
+    }
+  };
+
   return (
     <header className="bg-surface flex items-center justify-between px-2 sm:px-margin-mobile h-12 w-full z-40 relative flex-shrink-0 border-b border-outline-variant max-w-[1200px] mx-auto transition-colors duration-300">
       {/* Left side: Title + Offline Badge */}
@@ -92,12 +107,28 @@ export default function Header() {
           </svg>
         </div>
         {!isOnline && (
-          <div 
-            className="flex items-center justify-center text-error ml-0.5"
-            title="오프라인 상태 (조회 전용 모드)"
+          <button
+            type="button"
+            onClick={() => void handleManualNetworkCheck()}
+            disabled={isCheckingNetwork}
+            aria-label="오프라인 상태 — 탭하여 연결 다시 확인"
+            title={
+              isCheckingNetwork
+                ? "네트워크 연결 확인 중..."
+                : "오프라인 상태 (탭하여 연결 다시 확인)"
+            }
+            className="flex items-center justify-center w-8 h-8 rounded-full text-error ml-0.5 hover:bg-error/10 active:scale-95 transition-all cursor-pointer disabled:cursor-wait"
           >
-            <span className="material-symbols-outlined text-[22px] sm:text-[24px]">cloud_off</span>
-          </div>
+            {isCheckingNetwork ? (
+              <span className="material-symbols-outlined text-[20px] sm:text-[22px] animate-spin">
+                sync
+              </span>
+            ) : (
+              <span className="material-symbols-outlined text-[22px] sm:text-[24px] animate-pulse">
+                cloud_off
+              </span>
+            )}
+          </button>
         )}
       </div>
       
