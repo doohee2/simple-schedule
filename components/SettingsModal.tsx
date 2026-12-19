@@ -11,7 +11,7 @@ interface SettingsModalProps {
   isOffline: boolean;
 }
 
-type SettingsTab = "categories" | "notion" | "calendar";
+type SettingsTab = "calendar" | "categories" | "notion";
 
 function SettingsModalContent({
   onClose,
@@ -20,7 +20,7 @@ function SettingsModalContent({
   onClose: () => void;
   isOffline: boolean;
 }) {
-  const [activeTab, setActiveTab] = useState<SettingsTab>("categories");
+  const [activeTab, setActiveTab] = useState<SettingsTab>("calendar");
 
   return (
     <>
@@ -52,6 +52,20 @@ function SettingsModalContent({
 
           {/* Segmented Tab Bar */}
           <div className="grid grid-cols-3 gap-1 p-1 bg-surface-container-low border border-outline-variant/60 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setActiveTab("calendar")}
+              className={`h-9 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition-all whitespace-nowrap ${
+                activeTab === "calendar"
+                  ? "bg-surface text-primary shadow-xs border border-outline-variant/60"
+                  : "text-on-surface-variant hover:text-on-surface"
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]">
+                calendar_month
+              </span>
+              <span>캘린더 설정</span>
+            </button>
             <button
               type="button"
               onClick={() => setActiveTab("categories")}
@@ -89,20 +103,6 @@ function SettingsModalContent({
               </svg>
               <span>노션 설정</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("calendar")}
-              className={`h-9 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition-all whitespace-nowrap ${
-                activeTab === "calendar"
-                  ? "bg-surface text-primary shadow-xs border border-outline-variant/60"
-                  : "text-on-surface-variant hover:text-on-surface"
-              }`}
-            >
-              <span className="material-symbols-outlined text-[16px]">
-                calendar_month
-              </span>
-              <span>캘린더 설정</span>
-            </button>
           </div>
 
           {isOffline && (
@@ -120,6 +120,10 @@ function SettingsModalContent({
 
         {/* Panels Container */}
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <CalendarSettingsPanel
+            isActive={activeTab === "calendar"}
+            onClose={onClose}
+          />
           <CategoryCustomizePanel
             isActive={activeTab === "categories"}
             isOffline={isOffline}
@@ -128,10 +132,6 @@ function SettingsModalContent({
           <NotionSettingsPanel
             isActive={activeTab === "notion"}
             isOffline={isOffline}
-            onClose={onClose}
-          />
-          <CalendarSettingsPanel
-            isActive={activeTab === "calendar"}
             onClose={onClose}
           />
         </div>
