@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { getSupabaseClient } from "@/lib/supabase";
 import { z } from "zod";
 import {
   ALLOWED_CATEGORY_ICONS,
@@ -10,17 +10,6 @@ import {
 } from "@/types/category";
 
 const TABLE_NAME = "user_schedule_category";
-
-const getSupabaseClient = () => {
-  const supabaseUrl = process.env.SUPABASE_URL || "";
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || "";
-
-  if (!supabaseUrl || !supabaseKey) {
-    throw new Error("Supabase 서버 전용 환경 변수(SUPABASE_URL, SUPABASE_ANON_KEY 등)가 설정되지 않았습니다.");
-  }
-
-  return createClient(supabaseUrl, supabaseKey);
-};
 
 const categoryItemSchema = z
   .object({

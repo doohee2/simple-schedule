@@ -86,8 +86,7 @@
 | `GOOGLE_CLIENT_ID` | **필수** | Google Cloud Console OAuth 2.0 클라이언트 ID |
 | `GOOGLE_CLIENT_SECRET` | **필수** | Google Cloud Console OAuth 2.0 클라이언트 보안 비밀번호 |
 | `SUPABASE_URL` | **필수** | Supabase 프로젝트 URL (`https://<project-ref>.supabase.co`) |
-| `SUPABASE_ANON_KEY` | **필수** | Supabase Anon 공개 API 키 (서버 라우트 내부에서만 호출됨) |
-| `SUPABASE_SERVICE_ROLE_KEY` | 선택 | Supabase Service Role 키 (설정 시 Anon Key 대신 우선 적용) |
+| `SUPABASE_SECRET_KEY` | **필수** | Supabase 서버 전용 Secret Key (`sb_secret_...`, RLS Default Deny 환경 대응 및 클라이언트 완전 격리) |
 | `GEMINI_API_KEY` | 선택 | Google Gemini API 키 (미설정 시 무료 Google Translate로 자동 폴백) |
 | `NEXTAUTH_URL` | 선택 | 로컬 개발(`http://localhost:3000`) 또는 배포 도메인 URL |
 
@@ -179,7 +178,8 @@ simple-schedule/
 ├── lib/
 │   ├── fetchWithSessionRetry.ts        # 401 발생 시 세션 새로고침 후 1회 자동 재시도하는 Fetch 래퍼
 │   ├── offlineCache.ts                 # 오프라인 재실행(Cold Start)용 세션/일정/노션 스냅샷 로컬 저장소 헬퍼
-│   └── quotePrefetch.ts                # 모달 언마운트와 독립된 인용구 사전 로딩(Prefetch)·중복 방지·스토리지 엔진
+│   ├── quotePrefetch.ts                # 모달 언마운트와 독립된 인용구 사전 로딩(Prefetch)·중복 방지·스토리지 엔진
+│   └── supabase.ts                     # 서버 전용 Supabase 클라이언트 헬퍼 (SUPABASE_SECRET_KEY 기반, 세션 비저장)
 │
 ├── public/
 │   ├── four_character_Chinese_idiom.csv # 한자 사자성어 데이터셋 (사자성어, 한글, 뜻, 훈음)
@@ -199,7 +199,7 @@ simple-schedule/
 ## 5. 핵심 구현 특징 및 기술적 상세 (Technical Highlights)
 
 ### 5.1 BFF(Backend-For-Frontend) 보안 프록시 및 Zod 유효성 검증
-- **민감 자격증명 보호**: 클라이언트 브라우저에는 구글 Access Token, 노션 Secret Key, Supabase Service Role Key가 절대 노출되지 않습니다. 모든 외부 API 통신은 Next.js 서버 라우트를 통해서만 수행됩니다.
+- **민감 자격증명 보호**: 클라이언트 브라우저에는 구글 Access Token, 노션 Secret Key, Supabase Secret Key(`SUPABASE_SECRET_KEY`)가 절대 노출되지 않습니다. 모든 외부 API 통신은 Next.js 서버 라우트를 통해서만 수행되며, Supabase는 RLS Default Deny 환경에서도 서버 전용 `SUPABASE_SECRET_KEY`로만 접근합니다.
 - **엄격한 스키마 검증**: 모든 백엔드 엔드포인트는 `zod`를 도입하여 쿼리스트링 및 Request Body 파라미터를 철저하게 검증(Type/Value Validation)합니다.
 - **에러 메시지 위생화(Sanitization)**: 서버 내부 오류 발생 시 데이터베이스 쿼리나 스택 트레이스를 클라이언트로 반환하지 않고, 서버 터미널 로깅 후 범용 메시지만 응답하여 정보 유출을 차단합니다.
 
@@ -256,7 +256,7 @@ simple-schedule/
 
 ---
 
-## 6. 주요 기능 및 수정 히스토리 (Changelog: Updates 1 ~ 33)
+## 6. 주요 기능 및 수정 히스토리 (Changelog: Updates 1 ~ 34)
 
 1. **상태 분기 처리 (조회 모드 vs 추가 모드)**: '전체 조회' 카테고리에서 날짜 탭 시 추가 폼 대신 일정 목록(조회 모드)을 우선 표시하고 상호 전환 버튼 제공.
 2. **대한민국 공휴일 연동 및 주말 강조**: 구글 대한민국 휴일 캘린더 병렬 패치, 일요일/공휴일 빨간색 표시 및 공휴일 명칭 표기.
@@ -291,6 +291,7 @@ simple-schedule/
 31. **오프라인 앱 재실행(Cold Start) 복원력 및 네트워크 감지 통합 고도화**: 경량 `NetworkOnly` `/api/health` 라우트와 `app/sw.ts` 타임아웃 단축(2초), 단일 `NetworkStatusProvider` + TanStack Query `onlineManager` 연동(좀비 Wi-Fi 복구 시 자동 세션·쿼리 재동기화), `offlineCache.ts` 및 `useEffectiveUser` 기반 세션 메타·3개월 일정·캘린더 목록·노션 요약 로컬 스냅샷 폴백(월 전환 후 오프라인 재실행 시에도 즉시 조회 가능, 수동 로그아웃 시 일괄 삭제), `selectedCalendars` 동기 복원, `BottomSheet` 초기 `"view"` 모드 및 `NotionHabitChecklist` 반응형 오프라인 가드를 구축. (추가로 `SettingsModal` 3번째 탭 `'캘린더 설정'` 및 일정 작성 드롭다운의 커스텀 키워드 전체 연동도 반영)
 32. **최초 앱 로딩 속도 및 번들 종합 최적화**: ① `Material Symbols` 폰트를 실제 사용 66종 서브셋(`icon_names`) + 단일 굵기로 축소(`layout.tsx`), ② 세션 확인(`status === "loading"`) 중에도 `isOptimisticSession`으로 로컬 스냅샷을 0ms 선표시(`useEffectiveUser`, `useCalendar`), ③ `lunar-javascript`(299KB)를 브라우저 내장 `Intl.DateTimeFormat("en-u-ca-chinese")`로 대체하고 4개 모달/패널(`SettingsModal`, `CalendarSelectorSheet`, `NotionHabitChecklist`, `QuotesModal`)을 `next/dynamic` 지연 로딩 전환, ④ `/api/notion/habits/summary` DB 스키마+`"날짜"` 쿼리 병렬 실행 및 `useCalendarList` `staleTime` 30분 연장·명언 번역 탭 시 지연 호출, ⑤ `MonthCalendar` 날짜별 `Map` `useMemo` `O(1)` 인덱싱 적용.
 33. **오늘의 인용구(`QuotesModal`) 사전 로딩(Prefetch) 및 로컬 캐시 전환 최적화**: 컴포넌트 생명주기와 분리된 모듈형 프리페치 엔진(`lib/quotePrefetch.ts`) 및 `hooks/usePrefetchedQuote.ts`를 신설하여 `ss_current_quote` / `ss_next_prefetched_quote` 듀얼 슬롯 통합 스키마를 구축. 앱 진입 및 `[새로고침]` 시 사전 로딩된 인용구를 0ms로 즉시 승격 렌더링(세션당 1회 자동 승격, 같은 세션 재오픈 시 현재 인용구 유지)하고, 모달 닫힘에도 중단되지 않는 백그라운드 리필·영문 명언 사전 번역(`ko` 포함)·연속 중복 방지·`QuotesModal`/`CalendarSettingsPanel` 모드 변경 동기화 및 오프라인 Silent Fail 방어를 적용.
+34. **Supabase 레거시 키 제거 및 서버 전용 `SUPABASE_SECRET_KEY` 전환**: 5개 API Route(`notion/token`, `notion/database`, `notion/habits`, `notion/habits/summary`, `settings/categories`)의 중복 클라이언트 초기화를 `lib/supabase.ts`로 통합. 레거시 `anon`/`service_role` 키 폴백을 완전히 제거하고 `SUPABASE_URL` 및 신규 `SUPABASE_SECRET_KEY`(`sb_secret_...`)만 허용(누락 시 즉시 에러 throw, `{ auth: { persistSession: false, autoRefreshToken: false } }`)하여 RLS Default Deny 보안 환경에 대응.
 
 ---
 
@@ -306,7 +307,7 @@ simple-schedule/
 - Next.js 16+ 환경에서 Tailwind v4는 아직 기본 번들러인 Turbopack과 일부 호환성 이슈가 발생할 수 있어, `package.json`의 스크립트가 `next dev --webpack` 및 `next build --webpack`으로 고정되어 있습니다. 향후 공식 호환성이 완전히 검증되기 전까지는 임의로 `--webpack` 플래그를 제거하지 않는 것을 권장합니다.
 
 ### ⚠️ 3) 환경 변수 보안 및 접두사 관리
-- Supabase 연결 정보(`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), Gemini API 키(`GEMINI_API_KEY`), 구글 클라이언트 시크릿(`GOOGLE_CLIENT_SECRET`) 등은 **절대 `NEXT_PUBLIC_` 접두사를 붙여서는 안 됩니다.**
+- Supabase 연결 정보(`SUPABASE_URL`, `SUPABASE_SECRET_KEY`), Gemini API 키(`GEMINI_API_KEY`), 구글 클라이언트 시크릿(`GOOGLE_CLIENT_SECRET`) 등은 **절대 `NEXT_PUBLIC_` 접두사를 붙여서는 안 됩니다.**
 - 오직 서버 사이드 API Route 및 `auth.ts`에서만 `process.env`로 호출되어야 브라우저 클라이언트 JS 번들에 비밀 정보가 유출되지 않습니다.
 
 ### ⚠️ 4) 이벤트 카테고리 식별 방식의 향후 고도화

@@ -1,20 +1,9 @@
 import { auth } from "@/auth";
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { getSupabaseClient } from "@/lib/supabase";
 import { z } from "zod";
 
 const NOTION_API_VERSION = "2022-06-28";
-
-const getSupabaseClient = () => {
-  const supabaseUrl = process.env.SUPABASE_URL || "";
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || "";
-
-  if (!supabaseUrl || !supabaseKey) {
-    throw new Error("Supabase 서버 전용 환경 변수가 설정되지 않았습니다.");
-  }
-
-  return createClient(supabaseUrl, supabaseKey);
-};
 
 const querySchema = z.object({
   start: z.string().min(10, "시작일 형식이 올바르지 않습니다."),
