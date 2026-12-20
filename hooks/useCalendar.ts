@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { format } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchWithSessionRetry } from "@/lib/fetchWithSessionRetry";
 import { useEffectiveUser } from "@/hooks/useEffectiveUser";
@@ -304,10 +306,15 @@ export interface HabitSummary {
 
 export type HabitSummaryMap = Record<string, HabitSummary>;
 
+// 앱 실행(페이지 로드) 당 오늘자 체크리스트가 없을 때 1회 강제 동기화를 보장하기 위한 키 집합
+const startupNotionSyncedKeys = new Set<string>();
+
 export const useNotionHabitSummary = (start?: string, end?: string) => {
-  const { email, isAuthenticated, hasEffectiveSession } = useEffectiveUser();
+  const { email, isAuthenticated } = useEffectiveUser();
   const isOnline = useNetworkStatus();
   const cached = email ? loadOfflineHabitSummary(email)?.summary : undefined;
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+  const includesToday = Boolean(start && end && todayStr >= start && todayStr <= end);
 
   const query = useQuery({
     queryKey: ["notion-habits-summary", email, start, end],
@@ -318,9 +325,28 @@ export const useNotionHabitSummary = (start?: string, end?: string) => {
         return localCached?.summary ?? {};
       }
 
+      const hasTodayInLocalCache = Boolean(
+        localCached?.summary?.[todayStr]?.data?.found
+      );
+      const startupKey = `${email}:${todayStr}`;
+      const needsStartupSync =
+        includesToday &&
+        !hasTodayInLocalCache &&
+        !startupNotionSyncedKeys.has(startupKey);
+
+      if (needsStartupSync) {
+        startupNotionSyncedKeys.add(startupKey);
+      }
+
+      const params = new URLSearchParams({ start, end });
+      if (needsStartupSync) {
+        params.set("fresh", String(Date.now()));
+      }
+
       try {
         const res = await fetchWithSessionRetry(
-          `/api/notion/habits/summary?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`
+          `/api/notion/habits/summary?${params.toString()}`,
+          needsStartupSync ? { cache: "no-store" } : undefined
         );
         if (!res.ok) {
           if (localCached) return localCached.summary;
@@ -328,6 +354,9 @@ export const useNotionHabitSummary = (start?: string, end?: string) => {
         }
         const data = await res.json();
         const summary = (data.summary || {}) as HabitSummaryMap;
+        if (includesToday && email) {
+          startupNotionSyncedKeys.add(startupKey);
+        }
         if (email) {
           saveOfflineHabitSummary(email, { summary, start, end });
         }
@@ -342,7 +371,8 @@ export const useNotionHabitSummary = (start?: string, end?: string) => {
     placeholderData: () =>
       email ? loadOfflineHabitSummary(email)?.summary : undefined,
     enabled:
-      (isAuthenticated || (!isOnline && hasEffectiveSession)) &&
+      isAuthenticated &&
+      isOnline &&
       Boolean(email) &&
       Boolean(start) &&
       Boolean(end),
@@ -350,8 +380,46 @@ export const useNotionHabitSummary = (start?: string, end?: string) => {
     retry: false,
   });
 
+  const { refetch, isFetching } = query;
+  const effectiveData = query.data ?? cached;
+  const hasTodayChecklist = Boolean(effectiveData?.[todayStr]?.data?.found);
+
+  // 앱 실행 시 오늘자 체크리스트가 캐시에 없다면 온라인 인증 완료 직후 1회 노션 강제 동기화 수행
+  useEffect(() => {
+    if (
+      !isAuthenticated ||
+      !isOnline ||
+      !email ||
+      !start ||
+      !end ||
+      !includesToday ||
+      isFetching ||
+      hasTodayChecklist
+    ) {
+      return;
+    }
+
+    const startupKey = `${email}:${todayStr}`;
+    if (startupNotionSyncedKeys.has(startupKey)) {
+      return;
+    }
+
+    void refetch();
+  }, [
+    isAuthenticated,
+    isOnline,
+    email,
+    start,
+    end,
+    includesToday,
+    todayStr,
+    isFetching,
+    hasTodayChecklist,
+    refetch,
+  ]);
+
   return {
     ...query,
-    data: query.data ?? cached,
+    data: effectiveData,
   };
 };

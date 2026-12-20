@@ -123,13 +123,19 @@ export default function NotionHabitChecklist({ selectedDate, isOffline = false, 
 
       // 2. React Query 캐시 내 3개월 구간 확인
       const cachedQueries = queryClient.getQueriesData<HabitSummaryMap>({ queryKey: ["notion-habits-summary"] });
+      const todayStr = format(new Date(), "yyyy-MM-dd");
       for (const [key, summaryData] of cachedQueries) {
         if (!summaryData) continue;
+        const queryState = queryClient.getQueryState(key);
         const start = key[2] as string;
         const end = key[3] as string;
         if (typeof start === "string" && typeof end === "string" && dateStr >= start && dateStr <= end) {
           if (applySummaryEntry(summaryData)) {
             return;
+          }
+          // 온라인 상태에서 요약 동기화가 진행 중이거나 오늘자 레코드가 비어 있다면 직접 최신 조회 시도
+          if (!isOffline && (queryState?.fetchStatus === "fetching" || dateStr === todayStr)) {
+            break;
           }
           setConfigured(true);
           setFound(false);
@@ -162,7 +168,13 @@ export default function NotionHabitChecklist({ selectedDate, isOffline = false, 
     }
 
     try {
-      const res = await fetchWithSessionRetry(`/api/notion/habits?date=${encodeURIComponent(dateStr)}`);
+      const todayStr = format(new Date(), "yyyy-MM-dd");
+      const bypassCache = forceRefresh || dateStr === todayStr;
+      const url = `/api/notion/habits?date=${encodeURIComponent(dateStr)}${bypassCache ? `&fresh=${Date.now()}` : ""}`;
+      const res = await fetchWithSessionRetry(
+        url,
+        bypassCache ? { cache: "no-store" } : undefined
+      );
       const data = await res.json();
 
       if (!res.ok) {
@@ -178,7 +190,7 @@ export default function NotionHabitChecklist({ selectedDate, isOffline = false, 
       setPageUrl(data.url || null);
       setProperties(data.properties || []);
 
-      if (forceRefresh) {
+      if (forceRefresh || (data.found && !habitSummary?.[dateStr]?.data?.found)) {
         queryClient.invalidateQueries({ queryKey: ["notion-habits-summary"] });
       }
     } catch (err) {

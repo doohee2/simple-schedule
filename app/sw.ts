@@ -16,7 +16,27 @@ const runtimeCaching: RuntimeCaching[] = [
     matcher: ({ url }) => url.pathname === "/api/health",
     handler: new NetworkOnly(),
   },
-  // 1. API 호출 (/api/*): NetworkFirst (2초 타임아웃)
+  // 0-1. 강제 동기화 노션 API 요청 (?fresh=...): 캐시를 우회하여 항상 최신 데이터 조회
+  {
+    matcher: ({ url }) =>
+      url.pathname.startsWith("/api/notion/") && url.searchParams.has("fresh"),
+    handler: new NetworkOnly(),
+  },
+  // 0-2. 노션 API 호출 (/api/notion/*): 콜드스타트·외부 API 지연을 고려해 8초 타임아웃
+  {
+    matcher: ({ url }) => url.pathname.startsWith("/api/notion/"),
+    handler: new NetworkFirst({
+      cacheName: "api-cache",
+      networkTimeoutSeconds: 8,
+      plugins: [
+        new ExpirationPlugin({
+          maxEntries: 64,
+          maxAgeSeconds: 30 * 24 * 60 * 60, // 30일
+        }),
+      ],
+    }),
+  },
+  // 1. 일반 API 호출 (/api/*): NetworkFirst (2초 타임아웃)
   {
     matcher: ({ url }) => url.pathname.startsWith("/api/"),
     handler: new NetworkFirst({

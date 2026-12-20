@@ -103,7 +103,7 @@ export default function CalendarContainer() {
   // Background fetch for Notion habit summary across the 3-month interval
   const startStr = format(startOfMonth(subMonths(currentDate, 1)), "yyyy-MM-dd");
   const endStr = format(endOfMonth(addMonths(currentDate, 1)), "yyyy-MM-dd");
-  const { data: habitSummary } = useNotionHabitSummary(startStr, endStr);
+  const { data: habitSummary, refetch: refetchHabitSummary } = useNotionHabitSummary(startStr, endStr);
 
   const effectiveSelectedCategory =
     selectedCategory === ALL_CATEGORY_ID ||
@@ -207,6 +207,7 @@ export default function CalendarContainer() {
               }} 
               onRefetch={() => {
                 refetch();
+                refetchHabitSummary();
                 handleResetToToday();
               }}
             />
