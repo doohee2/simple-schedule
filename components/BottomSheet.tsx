@@ -297,7 +297,7 @@ export default function BottomSheet({
       calendarId: editingCalendarId,
     };
 
-    if (!isRecurring) {
+    if (!isRecurring && !isMultiDay) {
       if (isAllDay) {
         const startLocalString = format(eventDate, "yyyy-MM-dd");
         const endLocalString = format(addDays(eventDate, 1), "yyyy-MM-dd");
@@ -338,11 +338,14 @@ export default function BottomSheet({
 
   const handleDelete = () => {
     if (editingEventId && window.confirm("정말 이 일정을 삭제하시겠습니까?")) {
-      deleteEventMutation.mutate(editingEventId, {
-        onSuccess: () => {
-          setMode("view");
+      deleteEventMutation.mutate(
+        { eventId: editingEventId, calendarId: editingCalendarId },
+        {
+          onSuccess: () => {
+            setMode("view");
+          },
         }
-      });
+      );
     }
   };
 

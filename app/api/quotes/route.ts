@@ -22,8 +22,8 @@ export async function GET() {
       author: zenData[0].a || "Unknown"
     });
     
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Quotes API Error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "명언을 불러올 수 없습니다." }, { status: 500 });
   }
 }

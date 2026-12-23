@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { z } from "zod";
+
+const translateRequestSchema = z.object({
+  text: z.string().trim().min(1, "번역할 텍스트가 필요합니다.").max(2000),
+});
 
 async function fallbackTranslation(text: string): Promise<string> {
   const translateUrl = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=ko&q=${encodeURIComponent(text)}`;
@@ -24,11 +29,14 @@ async function fallbackTranslation(text: string): Promise<string> {
 
 export async function POST(request: Request) {
   try {
-    const { text } = await request.json();
+    const bodyRaw = await request.json().catch(() => ({}));
+    const parseResult = translateRequestSchema.safeParse(bodyRaw);
 
-    if (!text || typeof text !== "string") {
-      return NextResponse.json({ error: "Invalid text" }, { status: 400 });
+    if (!parseResult.success) {
+      return NextResponse.json({ error: "입력 데이터 형식이 올바르지 않습니다." }, { status: 400 });
     }
+
+    const { text } = parseResult.data;
 
     const apiKey = process.env.GEMINI_API_KEY;
     let koreanTranslation = "";
@@ -60,8 +68,8 @@ Quote to translate:
 
     return NextResponse.json({ ko: koreanTranslation });
 
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Translate API Error:", error);
-    return NextResponse.json({ error: error.message, ko: "번역 오류" }, { status: 500 });
+    return NextResponse.json({ error: "번역을 처리할 수 없습니다.", ko: "번역 오류" }, { status: 500 });
   }
 }

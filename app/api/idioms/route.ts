@@ -50,8 +50,8 @@ export async function GET() {
       pronunciation: parsed[3],
     });
     
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Idioms API Error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "사자성어를 불러올 수 없습니다." }, { status: 500 });
   }
 }

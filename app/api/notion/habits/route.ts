@@ -128,7 +128,6 @@ export async function GET(req: NextRequest) {
         found: false,
         configured: true,
         message: reasonMsg,
-        errorDetails: errText,
       });
     }
 
@@ -176,7 +175,6 @@ export async function GET(req: NextRequest) {
         found: false,
         configured: true,
         message: "노션 데이터베이스 레코드 조회 중 오류가 발생했습니다.",
-        errorDetails: errText,
       });
     }
 

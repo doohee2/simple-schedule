@@ -22,8 +22,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "약속 잡기 - Appointment Booking",
-  description: "Effortless Coordination PWA App",
+  title: "Simple Schedule",
+  description: "구글 캘린더와 노션 습관 트래커를 한 화면에서 관리하는 PWA 앱",
   manifest: "/manifest.json",
   icons: {
     apple: "/apple-touch-icon.png",
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Simple Reader",
+    title: "Simple Schedule",
   },
   formatDetection: {
     telephone: false,

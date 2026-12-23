@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
     });
 
     if (!parseResult.success) {
-      return NextResponse.json({ error: "잘못된 요청 파리미터입니다." }, { status: 400 });
+      return NextResponse.json({ error: "잘못된 요청 파라미터입니다." }, { status: 400 });
     }
 
     const { timeMin, timeMax, calendarIds: calendarIdsParam } = parseResult.data;

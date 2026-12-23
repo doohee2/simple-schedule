@@ -278,7 +278,7 @@ export default function NotionSettingsPanel({
             type="text"
             value={token}
             onChange={(e) => setToken(e.target.value)}
-            placeholder="ntv_... 또는 secret_..."
+            placeholder="ntn_... 또는 secret_..."
             disabled={loading || saving || isOffline}
             className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant text-on-surface rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 font-mono transition-all disabled:opacity-50"
           />

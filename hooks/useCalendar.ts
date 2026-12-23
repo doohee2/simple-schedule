@@ -196,13 +196,16 @@ export const useUpdateCalendarEvent = () => {
       eventId: string;
       event: Partial<CalendarEvent>;
     }) => {
-      const res = await fetchWithSessionRetry(`/api/calendar/${eventId}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(event),
-      });
+      const res = await fetchWithSessionRetry(
+        `/api/calendar/${encodeURIComponent(eventId)}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(event),
+        }
+      );
 
       if (!res.ok) {
         throw new Error("Failed to update event");
@@ -243,17 +246,27 @@ export const useDeleteCalendarEvent = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (eventId: string) => {
-      const res = await fetchWithSessionRetry(`/api/calendar/${eventId}`, {
-        method: "DELETE",
-      });
+    mutationFn: async ({
+      eventId,
+      calendarId = "primary",
+    }: {
+      eventId: string;
+      calendarId?: string;
+    }) => {
+      const params = new URLSearchParams({ calendarId });
+      const res = await fetchWithSessionRetry(
+        `/api/calendar/${encodeURIComponent(eventId)}?${params.toString()}`,
+        {
+          method: "DELETE",
+        }
+      );
 
       if (!res.ok) {
         throw new Error("Failed to delete event");
       }
       return res.json();
     },
-    onMutate: async (eventId) => {
+    onMutate: async ({ eventId, calendarId }) => {
       await queryClient.cancelQueries({ queryKey: ["calendar-events"] });
 
       const previousQueries = queryClient.getQueriesData({
@@ -264,13 +277,19 @@ export const useDeleteCalendarEvent = () => {
         { queryKey: ["calendar-events"] },
         (old: CalendarEvent[] | undefined) => {
           if (!old) return old;
-          return old.filter((e) => e.id !== eventId);
+          return old.filter(
+            (e) =>
+              !(
+                e.id === eventId &&
+                (!calendarId || !e.calendarId || e.calendarId === calendarId)
+              )
+          );
         }
       );
 
       return { previousQueries };
     },
-    onError: (err, eventId, context) => {
+    onError: (err, _variables, context) => {
       if (context?.previousQueries) {
         context.previousQueries.forEach(([queryKey, data]) => {
           queryClient.setQueryData(queryKey, data);

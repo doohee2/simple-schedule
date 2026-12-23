@@ -1,7 +1,7 @@
 {
-  "name": "약속 잡기",
-  "short_name": "약속 잡기",
-  "description": "Effortless Coordination PWA App",
+  "name": "Simple Schedule",
+  "short_name": "Simple Schedule",
+  "description": "구글 캘린더와 노션 습관 트래커를 한 화면에서 관리하는 PWA 앱",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

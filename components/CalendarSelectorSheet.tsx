@@ -166,19 +166,7 @@ export default function CalendarSelectorSheet({ isOpen, onClose, selectedCalenda
             ) : (
               calendars.map((cal: CalendarListEntry) => {
                 const isSelected = selectedCalendars.includes(cal.id) || (!!cal.primary && selectedCalendars.includes("primary"));
-                
-                // If it's primary, we want to handle toggle by its actual ID
-                const handleCheck = () => {
-                  if (cal.primary && selectedCalendars.includes("primary")) {
-                    // special handling in container, but for now it's easier to just pass the ID
-                    onToggleCalendar(cal.id);
-                    // Also we should tell the container to remove "primary" if it exists, but actually onToggleCalendar just toggles.
-                    // Let's rely on container to clean up "primary" string if we want, or just let them coexist.
-                  } else {
-                    onToggleCalendar(cal.id);
-                  }
-                };
-                
+
                 return (
                   <label 
                     key={cal.id} 
