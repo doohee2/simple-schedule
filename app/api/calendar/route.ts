@@ -112,8 +112,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "입력 데이터 형식이 올바르지 않습니다." }, { status: 400 });
     }
 
-    const body = parseResult.data;
-    const calendarId = body.calendarId;
+    const { calendarId, ...eventBody } = parseResult.data;
 
     const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`, {
       method: "POST",
@@ -122,7 +121,7 @@ export async function POST(req: NextRequest) {
         Authorization: `Bearer ${session.accessToken}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify(eventBody),
     });
 
     if (!res.ok) {

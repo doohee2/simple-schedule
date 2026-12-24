@@ -175,7 +175,8 @@ export const useAddCalendarEvent = () => {
       });
 
       if (!res.ok) {
-        throw new Error("Failed to add event");
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || "일정을 추가할 수 없습니다.");
       }
       return res.json();
     },
@@ -192,9 +193,11 @@ export const useUpdateCalendarEvent = () => {
     mutationFn: async ({
       eventId,
       event,
+      sourceCalendarId,
     }: {
       eventId: string;
       event: Partial<CalendarEvent>;
+      sourceCalendarId?: string;
     }) => {
       const res = await fetchWithSessionRetry(
         `/api/calendar/${encodeURIComponent(eventId)}`,
@@ -203,16 +206,20 @@ export const useUpdateCalendarEvent = () => {
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(event),
+          body: JSON.stringify({
+            ...event,
+            ...(sourceCalendarId ? { sourceCalendarId } : {}),
+          }),
         }
       );
 
       if (!res.ok) {
-        throw new Error("Failed to update event");
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || "일정을 수정할 수 없습니다.");
       }
       return res.json();
     },
-    onMutate: async ({ eventId, event }) => {
+    onMutate: async ({ eventId, event, sourceCalendarId }) => {
       await queryClient.cancelQueries({ queryKey: ["calendar-events"] });
 
       const previousQueries = queryClient.getQueriesData({
@@ -223,7 +230,12 @@ export const useUpdateCalendarEvent = () => {
         { queryKey: ["calendar-events"] },
         (old: CalendarEvent[] | undefined) => {
           if (!old) return old;
-          return old.map((e) => (e.id === eventId ? { ...e, ...event } : e));
+          return old.map((e) =>
+            e.id === eventId &&
+            (!sourceCalendarId || !e.calendarId || e.calendarId === sourceCalendarId)
+              ? { ...e, ...event }
+              : e
+          );
         }
       );
 
@@ -262,7 +274,8 @@ export const useDeleteCalendarEvent = () => {
       );
 
       if (!res.ok) {
-        throw new Error("Failed to delete event");
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || "일정을 삭제할 수 없습니다.");
       }
       return res.json();
     },

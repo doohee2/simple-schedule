@@ -256,6 +256,8 @@ export default function CalendarContainer() {
           categories={visibleCategories}
           keywordCategories={visibleKeywordCategories}
           calendars={calendars || []}
+          selectedCalendars={selectedCalendars}
+          starredCalendarId={starredCalendarId}
           habitSummary={habitSummary}
           isOffline={!isOnline}
           isAuthenticated={hasEffectiveSession}

@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 const patchEventSchema = z.object({
-  calendarId: z.string().optional().default("primary"),
+  calendarId: z.string().min(1).optional().default("primary"),
+  sourceCalendarId: z.string().min(1).optional(),
   summary: z.string().optional(),
   description: z.string().optional(),
   start: z.record(z.string(), z.any()).optional(),
@@ -35,31 +36,74 @@ export async function PATCH(
     }
 
     const body = parseResult.data;
-    const calendarId = body.calendarId;
+    const targetCalendarId = body.calendarId;
+    const sourceCalendarId = body.sourceCalendarId || targetCalendarId;
+    const needsMove = sourceCalendarId !== targetCalendarId;
 
-    const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, {
-      method: "PATCH",
-      headers: {
-        // @ts-ignore
-        Authorization: `Bearer ${session.accessToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        summary: body.summary,
-        description: body.description,
-        start: body.start,
-        end: body.end,
-      }),
-    });
+    const patchPayload: Record<string, unknown> = {};
+    if (body.summary !== undefined) patchPayload.summary = body.summary;
+    if (body.description !== undefined) patchPayload.description = body.description;
+    if (body.start !== undefined) patchPayload.start = body.start;
+    if (body.end !== undefined) patchPayload.end = body.end;
 
-    if (!res.ok) {
-      const errorText = await res.text();
-      console.error("[Calendar PATCH] Google API error:", errorText);
-      return NextResponse.json({ error: "요청을 처리할 수 없습니다." }, { status: res.status });
+    let latestData: Record<string, unknown> = {};
+
+    // 1. 먼저 원본 캘린더에 내용(제목/메모/시간)을 안전하게 반영
+    if (Object.keys(patchPayload).length > 0) {
+      const patchRes = await fetch(
+        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(sourceCalendarId)}/events/${encodeURIComponent(eventId)}`,
+        {
+          method: "PATCH",
+          headers: {
+            // @ts-ignore
+            Authorization: `Bearer ${session.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(patchPayload),
+        }
+      );
+
+      if (!patchRes.ok) {
+        const errorText = await patchRes.text();
+        console.error("[Calendar PATCH] Google API error:", errorText);
+        return NextResponse.json({ error: "일정을 수정할 수 없습니다." }, { status: patchRes.status });
+      }
+
+      latestData = await patchRes.json();
     }
 
-    const data = await res.json();
-    return NextResponse.json(data);
+    // 2. 캘린더가 변경된 경우 Google Calendar events.move API로 원자적 이동
+    if (needsMove) {
+      const moveUrl = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(sourceCalendarId)}/events/${encodeURIComponent(eventId)}/move?destination=${encodeURIComponent(targetCalendarId)}`;
+      const moveRes = await fetch(moveUrl, {
+        method: "POST",
+        headers: {
+          // @ts-ignore
+          Authorization: `Bearer ${session.accessToken}`,
+        },
+      });
+
+      if (!moveRes.ok) {
+        const errorText = await moveRes.text();
+        console.error("[Calendar MOVE] Google API error:", errorText);
+        return NextResponse.json(
+          {
+            error:
+              "일정 내용은 저장되었으나 선택한 캘린더로 이동할 수 없습니다. (초대 일정이거나 권한이 제한된 일정일 수 있습니다.)",
+            updated: true,
+            moved: false,
+          },
+          { status: moveRes.status }
+        );
+      }
+
+      latestData = await moveRes.json();
+    }
+
+    return NextResponse.json({
+      ...latestData,
+      calendarId: targetCalendarId,
+    });
   } catch (error: any) {
     console.error("[Calendar PATCH] Server Error:", error);
     return NextResponse.json({ error: "요청을 처리할 수 없습니다." }, { status: 500 });

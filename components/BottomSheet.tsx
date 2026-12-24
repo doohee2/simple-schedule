@@ -46,6 +46,16 @@ const DEFAULT_KEYWORD_CATEGORIES = DEFAULT_CATEGORIES.filter(
   (c) => c.kind === "keyword"
 );
 
+const DEFAULT_SELECTED_CALENDARS: string[] = ["primary"];
+
+function getNormalizedCalendarId(cal: CalendarListEntry): string {
+  return cal.primary ? "primary" : cal.id;
+}
+
+function isWritableCalendar(cal: CalendarListEntry): boolean {
+  return cal.accessRole === "owner" || cal.accessRole === "writer";
+}
+
 interface BottomSheetProps {
   selectedDate: Date | null;
   isOpen: boolean;
@@ -55,6 +65,8 @@ interface BottomSheetProps {
   categories?: CustomCategory[];
   keywordCategories?: CustomCategory[];
   calendars?: CalendarListEntry[];
+  selectedCalendars?: string[];
+  starredCalendarId?: string | null;
   habitSummary?: HabitSummaryMap;
   isOffline?: boolean;
   isAuthenticated?: boolean;
@@ -69,6 +81,8 @@ export default function BottomSheet({
   categories = DEFAULT_CATEGORIES,
   keywordCategories = DEFAULT_KEYWORD_CATEGORIES,
   calendars = [],
+  selectedCalendars = DEFAULT_SELECTED_CALENDARS,
+  starredCalendarId = null,
   habitSummary,
   isOffline = false,
   isAuthenticated = false,
@@ -91,6 +105,64 @@ export default function BottomSheet({
     }
     return result;
   }, [isAuthenticated, keywordCategories]);
+
+  const writableSelectedCalendars = useMemo(() => {
+    const filtered = calendars.filter((cal) => {
+      if (!isWritableCalendar(cal)) return false;
+      const normalizedId = getNormalizedCalendarId(cal);
+      return (
+        selectedCalendars.includes(normalizedId) ||
+        selectedCalendars.includes(cal.id)
+      );
+    });
+    return filtered.sort((a, b) => {
+      if (a.primary && !b.primary) return -1;
+      if (!a.primary && b.primary) return 1;
+      return 0;
+    });
+  }, [calendars, selectedCalendars]);
+
+  const normalizeEventCalendarId = useCallback(
+    (calId?: string) => {
+      if (!calId || calId === "primary") return "primary";
+      const matched = calendars.find((c) => c.id === calId);
+      return matched?.primary ? "primary" : calId;
+    },
+    [calendars]
+  );
+
+  const getDefaultAddCalendarId = useCallback(() => {
+    const activeCat = categories.find((c) => c.id === selectedCategory) || null;
+    if (activeCat?.kind === "starred" && starredCalendarId) {
+      const normalizedStarred = normalizeEventCalendarId(starredCalendarId);
+      if (
+        writableSelectedCalendars.some(
+          (c) => getNormalizedCalendarId(c) === normalizedStarred
+        )
+      ) {
+        return normalizedStarred;
+      }
+    }
+    if (writableSelectedCalendars.some((c) => getNormalizedCalendarId(c) === "primary")) {
+      return "primary";
+    }
+    if (writableSelectedCalendars.length > 0) {
+      return getNormalizedCalendarId(writableSelectedCalendars[0]);
+    }
+    if (calendars.length === 0) {
+      return selectedCalendars[0] || "primary";
+    }
+    return "";
+  }, [
+    categories,
+    selectedCategory,
+    starredCalendarId,
+    normalizeEventCalendarId,
+    writableSelectedCalendars,
+    calendars.length,
+    selectedCalendars,
+  ]);
+
   const [mode, setMode] = useState<"view" | "add" | "edit" | "habit">("view");
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [summary, setSummary] = useState("");
@@ -102,7 +174,9 @@ export default function BottomSheet({
   const [isRecurring, setIsRecurring] = useState(false);
   const [isMultiDay, setIsMultiDay] = useState(false);
   const [isReadOnly, setIsReadOnly] = useState(false);
+  const [originalCalendarId, setOriginalCalendarId] = useState("primary");
   const [editingCalendarId, setEditingCalendarId] = useState("primary");
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Swipe/Drag state
   const [isMinimized, setIsMinimized] = useState(false);
@@ -274,6 +348,7 @@ export default function BottomSheet({
         setSummary("");
       }
 
+      const defaultCalId = getDefaultAddCalendarId();
       setDescription("");
       setStartTime("12:00");
       setEndTime("13:30");
@@ -282,19 +357,103 @@ export default function BottomSheet({
       setIsRecurring(false);
       setIsMultiDay(false);
       setIsReadOnly(false);
-      setEditingCalendarId("primary");
+      setOriginalCalendarId(defaultCalId);
+      setEditingCalendarId(defaultCalId);
+      setFormError(null);
       setEventDate(selectedDate);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, selectedCategory, selectedDate]);
 
+  const calendarOptions = useMemo(() => {
+    const options: Array<{ id: string; summary: string; backgroundColor?: string }> =
+      writableSelectedCalendars.map((cal) => ({
+        id: getNormalizedCalendarId(cal),
+        summary: cal.summary,
+        backgroundColor: cal.backgroundColor,
+      }));
+
+    if (options.length === 0 && calendars.length === 0) {
+      const fallbackId = selectedCalendars[0] || "primary";
+      options.push({
+        id: fallbackId,
+        summary: fallbackId === "primary" ? "기본 캘린더" : fallbackId,
+      });
+    }
+
+    if (mode === "edit" && originalCalendarId) {
+      const hasOriginal = options.some((opt) => opt.id === originalCalendarId);
+      if (!hasOriginal) {
+        const matched = calendars.find(
+          (c) =>
+            getNormalizedCalendarId(c) === originalCalendarId ||
+            c.id === originalCalendarId
+        );
+        options.unshift({
+          id: originalCalendarId,
+          summary:
+            matched?.summary ||
+            (originalCalendarId === "primary" ? "기본 캘린더" : originalCalendarId),
+          backgroundColor: matched?.backgroundColor,
+        });
+      }
+    }
+
+    return options;
+  }, [writableSelectedCalendars, calendars, selectedCalendars, mode, originalCalendarId]);
+
+  const resolvedCalendarId = useMemo(() => {
+    if (calendarOptions.some((opt) => opt.id === editingCalendarId)) {
+      return editingCalendarId;
+    }
+    return calendarOptions[0]?.id || "";
+  }, [calendarOptions, editingCalendarId]);
+
+  const selectedCalendarOption = useMemo(
+    () => calendarOptions.find((opt) => opt.id === resolvedCalendarId) || null,
+    [calendarOptions, resolvedCalendarId]
+  );
+
+  const hasNoWritableSelectedCalendar =
+    mode === "add" && calendars.length > 0 && writableSelectedCalendars.length === 0;
+
+  const isCalendarSelectDisabled =
+    isReadOnly ||
+    isOffline ||
+    (mode === "edit" && isRecurring) ||
+    hasNoWritableSelectedCalendar;
+
+  const openAddMode = () => {
+    const activeCat = categories.find((c) => c.id === selectedCategory) || null;
+    const defaultCalId = getDefaultAddCalendarId();
+    setMode("add");
+    setSummary(
+      activeCat?.kind === "keyword" ? getCategoryPrimaryPrefix(activeCat) + " " : ""
+    );
+    setDescription("");
+    setStartTime("12:00");
+    setEndTime("13:30");
+    setIsAllDay(true);
+    setEditingEventId(null);
+    setIsRecurring(false);
+    setIsMultiDay(false);
+    setIsReadOnly(false);
+    setOriginalCalendarId(defaultCalId);
+    setEditingCalendarId(defaultCalId);
+    setFormError(null);
+    if (selectedDate) {
+      setEventDate(selectedDate);
+    }
+  };
+
   const handleSave = () => {
-    if (!eventDate || !summary.trim()) return;
+    if (!eventDate || !summary.trim() || !resolvedCalendarId) return;
+    setFormError(null);
 
     const eventPayload: any = {
       summary,
       description,
-      calendarId: editingCalendarId,
+      calendarId: resolvedCalendarId,
     };
 
     if (!isRecurring && !isMultiDay) {
@@ -317,11 +476,29 @@ export default function BottomSheet({
     }
 
     if (mode === "edit" && editingEventId) {
-      updateEventMutation.mutate({ eventId: editingEventId, event: eventPayload }, {
-        onSuccess: () => {
-          setMode("view");
+      const targetCalendarId = isRecurring ? originalCalendarId : resolvedCalendarId;
+      eventPayload.calendarId = targetCalendarId;
+
+      updateEventMutation.mutate(
+        {
+          eventId: editingEventId,
+          event: eventPayload,
+          sourceCalendarId: originalCalendarId,
+        },
+        {
+          onSuccess: () => {
+            setOriginalCalendarId(targetCalendarId);
+            setEditingCalendarId(targetCalendarId);
+            setFormError(null);
+            setMode("view");
+          },
+          onError: (err) => {
+            setFormError(
+              err instanceof Error ? err.message : "일정을 수정할 수 없습니다."
+            );
+          },
         }
-      });
+      );
     } else {
       addEventMutation.mutate(eventPayload, {
         onSuccess: () => {
@@ -330,19 +507,32 @@ export default function BottomSheet({
           setStartTime("12:00");
           setEndTime("13:30");
           setIsAllDay(true);
+          setFormError(null);
           onClose();
-        }
+        },
+        onError: (err) => {
+          setFormError(
+            err instanceof Error ? err.message : "일정을 추가할 수 없습니다."
+          );
+        },
       });
     }
   };
 
   const handleDelete = () => {
     if (editingEventId && window.confirm("정말 이 일정을 삭제하시겠습니까?")) {
+      setFormError(null);
       deleteEventMutation.mutate(
-        { eventId: editingEventId, calendarId: editingCalendarId },
+        { eventId: editingEventId, calendarId: originalCalendarId },
         {
           onSuccess: () => {
+            setFormError(null);
             setMode("view");
+          },
+          onError: (err) => {
+            setFormError(
+              err instanceof Error ? err.message : "일정을 삭제할 수 없습니다."
+            );
           },
         }
       );
@@ -357,13 +547,22 @@ export default function BottomSheet({
     setEditingEventId(event.id);
     setSummary(event.summary || "");
     setDescription(event.description || "");
+    setFormError(null);
 
     // Check if the calendar is read-only
-    const calId = event.calendarId || "primary";
+    const calId = normalizeEventCalendarId(event.calendarId);
+    setOriginalCalendarId(calId);
     setEditingCalendarId(calId);
 
-    const calInfo = calendars.find(c => c.id === calId);
-    if (isOffline || (calInfo && (calInfo.accessRole === "reader" || calInfo.accessRole === "freeBusyReader"))) {
+    const calInfo = calendars.find(
+      (c) => getNormalizedCalendarId(c) === calId || c.id === event.calendarId
+    );
+    if (
+      isOffline ||
+      (calInfo &&
+        (calInfo.accessRole === "reader" ||
+          calInfo.accessRole === "freeBusyReader"))
+    ) {
       setIsReadOnly(true);
     } else {
       setIsReadOnly(false);
@@ -503,7 +702,14 @@ export default function BottomSheet({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 {(mode === "add" || mode === "edit") && (
-                  <button onClick={() => setMode("view")} className="text-on-surface-variant hover:text-on-surface" title="뒤로가기">
+                  <button
+                    onClick={() => {
+                      setFormError(null);
+                      setMode("view");
+                    }}
+                    className="text-on-surface-variant hover:text-on-surface"
+                    title="뒤로가기"
+                  >
                     <span className="material-symbols-outlined">arrow_back</span>
                   </button>
                 )}
@@ -535,7 +741,7 @@ export default function BottomSheet({
                   <div className="flex items-center gap-1.5">
                     {!isOffline && (
                       <button
-                        onClick={() => setMode("add")}
+                        onClick={openAddMode}
                         title="일정 추가"
                         className="w-10 h-10 bg-primary text-on-primary flex items-center justify-center hover:opacity-80 transition-opacity active:scale-95"
                       >
@@ -576,7 +782,14 @@ export default function BottomSheet({
                   )}
                   <button
                     onClick={handleSave}
-                    disabled={addEventMutation.isPending || updateEventMutation.isPending || !summary.trim() || isReadOnly}
+                    disabled={
+                      addEventMutation.isPending ||
+                      updateEventMutation.isPending ||
+                      !summary.trim() ||
+                      isReadOnly ||
+                      !resolvedCalendarId ||
+                      hasNoWritableSelectedCalendar
+                    }
                     className="w-10 h-10 bg-primary text-on-primary flex items-center justify-center hover:opacity-80 transition-opacity active:scale-95 disabled:opacity-50"
                   >
                     {(addEventMutation.isPending || updateEventMutation.isPending) ? (
@@ -661,16 +874,28 @@ export default function BottomSheet({
             </div>
           ) : (
             <div className="flex flex-col gap-1 pb-4">
+              {formError && (
+                <div className="bg-error-container text-on-error-container p-3 flex items-center gap-2 text-sm border border-error/20">
+                  <span className="material-symbols-outlined shrink-0">error</span>
+                  <span>{formError}</span>
+                </div>
+              )}
               {isRecurring && (
                 <div className="bg-error-container text-on-error-container p-3 flex items-center gap-2 text-sm border border-error/20">
                   <span className="material-symbols-outlined">event_repeat</span>
-                  <span>반복 일정은 날짜/시간을 수정할 수 없습니다. 제목과 메모만 수정 가능합니다.</span>
+                  <span>반복 일정은 날짜/시간 및 캘린더를 수정할 수 없습니다. 제목과 메모만 수정 가능합니다.</span>
                 </div>
               )}
               {isMultiDay && !isRecurring && (
                 <div className="bg-error-container text-on-error-container p-3 flex items-center gap-2 text-sm border border-error/20">
                   <span className="material-symbols-outlined">date_range</span>
                   <span>기간 지정(다일) 일정은 날짜/시간을 수정할 수 없습니다. 제목과 메모만 수정 가능합니다.</span>
+                </div>
+              )}
+              {hasNoWritableSelectedCalendar && (
+                <div className="bg-error-container text-on-error-container p-3 flex items-center gap-2 text-sm border border-error/20">
+                  <span className="material-symbols-outlined shrink-0">lock</span>
+                  <span>선택된 캘린더 중 쓰기 권한이 있는 캘린더가 없습니다. 캘린더 선택 메뉴에서 쓰기 가능한 캘린더를 먼저 선택해 주세요.</span>
                 </div>
               )}
               {isReadOnly && (
@@ -809,9 +1034,65 @@ export default function BottomSheet({
                     value={description}
                     disabled={isReadOnly}
                     onChange={(e) => setDescription(e.target.value)}
-                    className="w-full min-h-[200px] p-4 bg-surface dark:bg-[#25262B] border border-outline-variant font-body-md text-body-md text-on-surface placeholder:text-outline-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all resize-none rounded-none disabled:opacity-50"
+                    className="w-full min-h-[160px] p-4 bg-surface dark:bg-[#25262B] border border-outline-variant font-body-md text-body-md text-on-surface placeholder:text-outline-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all resize-none rounded-none disabled:opacity-50"
                     placeholder="일정에 대한 메모를 입력하세요"
                   ></textarea>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1 mt-1">
+                <label
+                  htmlFor="event-calendar-select"
+                  className="text-xs font-label-caps text-label-caps text-outline px-1"
+                >
+                  캘린더
+                </label>
+                <div
+                  className={`p-3 flex items-center gap-2 border border-outline-variant relative overflow-hidden transition-colors rounded-none ${
+                    isCalendarSelectDisabled
+                      ? "bg-surface-container-low opacity-50 cursor-not-allowed"
+                      : "bg-surface dark:bg-[#25262B] group hover:border-primary focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
+                  }`}
+                >
+                  {selectedCalendarOption?.backgroundColor ? (
+                    <span
+                      className="w-3 h-3 rounded-[999px] shrink-0 border border-black/10"
+                      style={{ backgroundColor: selectedCalendarOption.backgroundColor }}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <span className="material-symbols-outlined text-outline-variant text-[20px] shrink-0">
+                      calendar_month
+                    </span>
+                  )}
+                  <select
+                    id="event-calendar-select"
+                    value={resolvedCalendarId}
+                    disabled={isCalendarSelectDisabled}
+                    onChange={(e) => {
+                      setEditingCalendarId(e.target.value);
+                      setFormError(null);
+                    }}
+                    className={`w-full font-body-md text-body-md bg-transparent border-none focus:outline-none focus:ring-0 p-0 truncate ${
+                      isCalendarSelectDisabled
+                        ? "text-outline cursor-not-allowed"
+                        : "text-on-surface cursor-pointer"
+                    }`}
+                  >
+                    {calendarOptions.length === 0 ? (
+                      <option value="">쓰기 가능한 캘린더 없음</option>
+                    ) : (
+                      calendarOptions.map((cal) => (
+                        <option
+                          key={cal.id}
+                          value={cal.id}
+                          className="bg-surface text-on-surface dark:bg-[#25262B]"
+                        >
+                          {cal.summary}
+                        </option>
+                      ))
+                    )}
+                  </select>
                 </div>
               </div>
             </div>

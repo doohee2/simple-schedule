@@ -263,7 +263,7 @@ simple-schedule/
 
 ---
 
-## 6. 주요 기능 및 수정 히스토리 (Changelog: Updates 1 ~ 38)
+## 6. 주요 기능 및 수정 히스토리 (Changelog: Updates 1 ~ 39)
 
 1. **상태 분기 처리 (조회 모드 vs 추가 모드)**: '전체 조회' 카테고리에서 날짜 탭 시 추가 폼 대신 일정 목록(조회 모드)을 우선 표시하고 상호 전환 버튼 제공.
 2. **대한민국 공휴일 연동 및 주말 강조**: 구글 대한민국 휴일 캘린더 병렬 패치, 일요일/공휴일 빨간색 표시 및 공휴일 명칭 표기.
@@ -303,6 +303,7 @@ simple-schedule/
 36. **통합 설정 모달 탭 순서 조정 (`SettingsModal`)**: 설정 창 진입 시 가장 빈번하게 사용하는 `'캘린더 설정'` 탭이 첫 번째 기본 탭으로 표시되도록 탭 순서를 `'캘린더 설정' | '카테고리 필터' | '노션 설정'`으로 재배치.
 37. **노션 습관 데이터 캐시 우회(`?fresh=`) 및 최신 동기화 로직 개선 (`app/sw.ts`, `useCalendar`, `NotionHabitChecklist`, `CalendarContainer`)**: 서비스 워커에서 `/api/notion/*?fresh=...` 요청을 `NetworkOnly`로 분리하고 일반 `/api/notion/*`의 `NetworkFirst` 타임아웃을 8초로 상향(일반 `/api/*`는 2초 유지). 앱 로드당 오늘자 체크리스트가 로컬 캐시에 없는 경우 인증 직후 1회 강제 동기화(`startupNotionSyncedKeys`)를 수행하고, 체크리스트 상세 화면에서도 오늘자 미캐시/강제 새로고침 시 캐시를 우회해 최신 데이터를 조회하며, `'전체'` 필터 재클릭 시 캘린더 일정과 노션 습관 요약을 함께 재동기화하도록 개선.
 38. **전체 코드베이스 점검 기반 버그 수정·보안 하드닝 및 레거시 정리**: ① 다일(기간) 일정 수정 시 `start`/`end` 덮어쓰기 방지(`!isRecurring && !isMultiDay`) 및 보조 캘린더 삭제 시 `calendarId` 쿼리 전달·URL 인코딩 보강(`BottomSheet`, `useCalendar`), ② `auth.ts` `debug` 플래그를 개발 환경 전용으로 제한하고 `/api/translate` Zod 검증 도입 및 `/api/quotes`, `/api/idioms`, `/api/translate`, `/api/notion/habits` 에러 응답 위생화, ③ `layout.tsx`·`manifest.json` 메타데이터를 `Simple Schedule`로 통일하고 `config.ts`·`NotionSettingsPanel` 오타 수정, ④ 미사용 레거시(`NotionTokenModal.tsx`, `types/lunar-javascript.d.ts`, `CalendarSelectorSheet` `handleCheck`), 미사용 패키지(`lunar-javascript`, `jimp`) 및 루트 임시 파일 정리.
+39. **일정 추가/수정 시 대상 캘린더 선택 콤보리스트 및 안전 이동(`PATCH → events.move`) 구현 (`BottomSheet`, `CalendarContainer`, `useCalendar`, `api/calendar`)**: 일정 작성/수정 화면 메모 칸 하단에 현재 조회 선택된 캘린더 중 쓰기 권한(`owner`/`writer`)이 있는 캘린더 콤보박스를 배치하고 `"primary"` ID 정규화 및 `'관심'` 필터 기본 캘린더 자동 선택·`+` 버튼 폼 초기화를 적용. 수정 시 캘린더가 변경되면 데이터 유실 방지를 위해 원본 캘린더에 `PATCH`를 먼저 반영한 뒤 Google Calendar `events.move` API로 원자적 이동을 수행하며, 반복 일정·읽기 전용·이동 불가 일정에 대한 방어 UI 및 에러 안내를 탑재.
 
 ---
 
